@@ -233,14 +233,25 @@ jobs:
           tests="build/ArtFreqTests_artefacts/Release/ArtFreqTests"
           test -x "$tests"
           if arch -x86_64 /usr/bin/true 2> /dev/null; then
-            arch -x86_64 "$tests"
+            # A crash (signal) prints macOS's crash report for the tests, so its stack is in the log.
+            status=0
+            arch -x86_64 "$tests" || status=$?
+            if [ "$status" -gt 128 ]; then
+              sleep 5
+              report=$(ls -t ~/Library/Logs/DiagnosticReports/ArtFreqTests* /Library/Logs/DiagnosticReports/ArtFreqTests* 2> /dev/null | head -1)
+              if [ -n "$report" ]; then
+                echo "::group::Crash report $report"
+                head -c 60000 "$report"
+                echo "::endgroup::"
+              else
+                echo "No crash report found for ArtFreqTests."
+              fi
+            fi
+            exit "$status"
           else
             echo "::warning::Rosetta is not available on this runner; the Intel half was not tested."
           fi
 
-      # JUCE signs a bundle before it writes moduleinfo.json into it, which leaves the
-      # signature's seal broken. Sign both again (ad hoc) now that they are complete, before they
-      # are validated and packaged, so the bundles pluginval checks are the ones that ship.
       # Apple signing (Developer ID, SELFIAT LLC, team 2UX2878V62). The certificates and the App
       # Store Connect API key are repository secrets; they are decoded into a temporary keychain
       # and a temporary folder on this runner only, never printed, and removed by "Remove the
