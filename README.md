@@ -222,16 +222,13 @@ ArtFreq FX had ArtFreq's large window until 0.4. A project saved with it opens A
 
 ## Install
 
-Downloads are on the repository's **Releases** page, under **Assets**: an installer and a zip for each system. Every successful build replaces the release for the current version. Both plug-ins are VST3 only, for 64-bit DAWs.
+Downloads are on the repository's **Releases** page, under **Assets**: an installer and a zip for each system. Every successful build replaces the release for the current version. Both plug-ins are VST3 (and, on macOS, Audio Units), for 64-bit DAWs.
 
 ### macOS: installer
 
 Download `ArtFreq-<version>-macOS.pkg` and open it. It installs both plug-ins, `ArtFreq.vst3` (the instrument) and `ArtFreq FX.vst3` (the effect), into `/Library/Audio/Plug-Ins/VST3/`, and their Audio Units (`ArtFreq.component`, `ArtFreq FX.component`, for Logic Pro and GarageBand) into `/Library/Audio/Plug-Ins/Components/` (**Customize** can leave one plug-in out). Then rescan plug-ins in your DAW; in Logic Pro they are under AU Instruments > AnyMeans and Audio Units > AnyMeans (if they are missing, restart the Mac once). In Logic Pro and GarageBand ArtFreq FX starts with the transport: a host sends an effect Audio Unit no MIDI notes, so Trigger: MIDI needs a VST3 host. It runs on Apple Silicon and Intel Macs with macOS 10.15 or later.
 
-The installer is not notarised by Apple, so macOS will not open it with a double-click the first time:
-
-- **macOS 15 and later:** double-click it and close the warning, then go to **System Settings > Privacy & Security**, scroll down to the message about the ArtFreq installer and click **Open Anyway**, then confirm.
-- **Earlier versions:** right-click (or Control-click) it, choose **Open**, then **Open** again.
+The installer and the plug-ins are signed with AnyMeans' Apple Developer ID (SELFIAT LLC) and notarised by Apple, so it opens with a double-click and Gatekeeper lets the plug-ins load. (Builds from before 0.10.2 were not notarised: they needed **Open Anyway** under **System Settings > Privacy & Security** the first time.)
 
 At the end the installer offers to move itself to the Trash.
 
@@ -239,7 +236,7 @@ At the end the installer offers to move itself to the Trash.
 
 Download `ArtFreq-VST3-macOS.zip`, unzip it, and copy `ArtFreq.vst3` and `ArtFreq FX.vst3` to `~/Library/Audio/Plug-Ins/VST3/` (just for you) or `/Library/Audio/Plug-Ins/VST3/` (every user). Then rescan plug-ins in your DAW.
 
-A manually copied plug-in keeps the download quarantine flag. If the DAW refuses to load them, clear the flag once:
+The plug-ins in the zip are signed and notarised too. Only if a DAW still refuses to load a copied plug-in (an older build, say), clear the download quarantine flag once:
 
 ```sh
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/ArtFreq.vst3 "$HOME/Library/Audio/Plug-Ins/VST3/ArtFreq FX.vst3"

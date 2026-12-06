@@ -14,7 +14,15 @@
 # <build-dir> is a CMake build folder with a Release build of the ArtFreq and ArtFreqFX targets,
 # i.e. one that contains ArtFreq_artefacts/Release/VST3/ArtFreq.vst3, .../AU/ArtFreq.component,
 # ArtFreqFX_artefacts/Release/VST3/ArtFreq FX.vst3 and .../AU/ArtFreq FX.component. macOS only
-# (pkgbuild, productbuild). The package is not signed with a Developer ID or notarised.
+# (pkgbuild, productbuild).
+#
+# Signing (the release build sets these; without them the package is unsigned, for local tests):
+#   ARTFREQ_INSTALLER_IDENTITY  e.g. "Developer ID Installer: SELFIAT LLC (2UX2878V62)": productbuild
+#                               signs the package with it (with a secure timestamp).
+#   ARTFREQ_KEYCHAIN            the keychain that holds the identities (optional).
+#   ARTFREQ_REQUIRE_DEVELOPER_ID=1  the plug-ins must already carry a Developer ID Application
+#                               signature with the hardened runtime: never re-signed ad hoc here.
+# Notarising is a separate step (installer/macos/notarize.sh), after this script.
 set -euo pipefail
 
 USAGE="usage: build-pkg.sh <build-dir> <output-dir> [version]"
@@ -99,7 +107,16 @@ for entry in "${PLUGINS[@]}"; do
     # JUCE signs the bundle before it writes moduleinfo.json into it, which breaks the signature's
     # seal. CI re-signs the build before calling this script; for a build straight out of CMake,
     # sign the installer's copy (ad hoc) here so what gets installed always verifies.
-    if ! codesign --verify --strict "$STAGED" > /dev/null 2>&1; then
+    if [ "${ARTFREQ_REQUIRE_DEVELOPER_ID:-0}" = "1" ]; then
+        # A notarised package may only hold code signed with a Developer ID and the hardened
+        # runtime: check, never re-sign here.
+        codesign --verify --strict "$STAGED" || die "$NAME.$EXTENSION's signature does not verify"
+        details=$(codesign -dvv "$STAGED" 2>&1)
+        grep -q "^Authority=Developer ID Application:" <<< "$details" \
+            || die "$NAME.$EXTENSION is not signed with a Developer ID Application certificate"
+        grep -q "flags=.*runtime" <<< "$details" || die "$NAME.$EXTENSION is not signed with the hardened runtime"
+        grep -q "^Timestamp=" <<< "$details" || die "$NAME.$EXTENSION's signature has no secure timestamp"
+    elif ! codesign --verify --strict "$STAGED" > /dev/null 2>&1; then
         echo "$NAME's signature does not verify (normal straight after a build): signing the installer's copy ad hoc."
         codesign --force --sign - "$STAGED"
     fi
@@ -147,6 +164,14 @@ sed "s/@VERSION@/$VERSION/g" "$HERE/distribution.xml" > "$WORK/distribution.xml"
 
 PKG="$OUT_DIR/ArtFreq-$VERSION-macOS.pkg"
 rm -f "$PKG"
+sign=()
+if [ -n "${ARTFREQ_INSTALLER_IDENTITY:-}" ]; then
+    sign=(--sign "$ARTFREQ_INSTALLER_IDENTITY" --timestamp)
+    if [ -n "${ARTFREQ_KEYCHAIN:-}" ]; then sign+=(--keychain "$ARTFREQ_KEYCHAIN"); fi
+fi
 productbuild --distribution "$WORK/distribution.xml" --package-path "$WORK/pkgs" \
-             --resources "$WORK/resources" --version "$VERSION" "$PKG"
+             --resources "$WORK/resources" --version "$VERSION" ${sign[@]+"${sign[@]}"} "$PKG"
+if [ -n "${ARTFREQ_INSTALLER_IDENTITY:-}" ]; then
+    pkgutil --check-signature "$PKG"
+fi
 echo "built $PKG"
