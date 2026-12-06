@@ -679,8 +679,9 @@ void LicenseManager::reload()
     std::vector<StoredActivation> entries;
     auto unreadable = false, corrupt = false;
 
-    for (const auto& store : stores)
+    for (size_t i = 0; i < stores.size(); ++i)
     {
+        const auto& store = stores[i];
         const auto stamp = store.getStamp();
         const auto contents = store.read();
 
@@ -690,6 +691,19 @@ void LicenseManager::reload()
         {
             unreadable = true;
             stamps.push_back ({});
+            continue;
+        }
+
+        // Gone, when it was there at the last look: Windows replaces a file in steps (ReplaceFile),
+        // so while another plug-in saves it, it can seem to be missing for a moment. Look again at
+        // the next check before taking it as deleted; a file still missing then is missing.
+        if (contents.status == LicenseStore::Contents::Status::missing && current.has_value()
+            && i < lastStamps.size() && lastStamps[i].exists)
+        {
+            unreadable = true;
+            LicenseStore::Stamp lookAgain;
+            lookAgain.size = -1;   // equal to no real stamp, so the next check reloads
+            stamps.push_back (lookAgain);
             continue;
         }
 

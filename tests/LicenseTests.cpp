@@ -1388,6 +1388,39 @@ ARTFREQ_TEST (licenseADeactivationCutOffLeavesTheComputerLocked)
     CHECK (store.read().activations.size() == 1 && store.read().activations[0].deactivatingSince.isEmpty());
 }
 
+ARTFREQ_TEST (licenseAFileGoneForAMomentLocksNothing)
+{
+    // Windows replaces a file in steps (ReplaceFile): while another plug-in saves the shared
+    // file, it can seem to be missing for a moment. A file that is back by the next check locks
+    // nothing; one still missing then is missing.
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const TemporaryFolder temporary;
+    const auto server = std::make_shared<FakeServer>();
+    const LicenseStore store (temporary.folder);
+    CHECK (store.put (storedActivationFrom (activateProFresh, keyPro)));
+    const auto saved = store.getFile().loadFileAsString();
+
+    auto environment = makeEnvironment (temporary.folder, server);
+    environment.checkIntervalMs = 1000;   // the test runs the checks itself, below
+    LicenseManager instrument (artFreqInstrumentLicensing(), environment);
+    CHECK (instrument.isActivated());
+
+    // Gone at one check, back by the next: stays activated throughout.
+    CHECK (store.getFile().deleteFile());
+    instrument.checkNow();
+    CHECK (instrument.isActivated());
+    CHECK (store.getFile().replaceWithText (saved));
+    instrument.checkNow();
+    CHECK (instrument.isActivated());
+
+    // Gone at two checks in a row: it is gone.
+    CHECK (store.getFile().deleteFile());
+    instrument.checkNow();
+    CHECK (instrument.isActivated());
+    instrument.checkNow();
+    CHECK (! instrument.isActivated());
+}
+
 ARTFREQ_TEST (licenseADeactivationTheServerDidNotDoChangesNothing)
 {
     // A deactivation the server refuses or fails, or that gets no answer (no connection, or none

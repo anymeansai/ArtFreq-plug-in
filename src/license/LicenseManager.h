@@ -209,6 +209,9 @@ public:
     const std::vector<LicenseStore>& getStores() const noexcept   { return stores; }
     const LicenseStore& getStore() const noexcept                 { return stores.front(); }
 
+    /** Looks at the shared file now, as the timer does every checkIntervalMs (for tests). */
+    void checkNow()                                               { checkForChanges(); }
+
 private:
     struct PendingRequest;
     class Worker;
