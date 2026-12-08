@@ -2,6 +2,7 @@
 
 #include "Actions.h"
 #include "KeyFocus.h"
+#include "Skin.h"
 #include "Theme.h"
 #include "Widgets.h"
 
@@ -50,7 +51,7 @@ namespace
     /** The quiet background of a row's button under the mouse. */
     void drawButtonHover (juce::Graphics& g, juce::Rectangle<int> slot)
     {
-        g.setColour (theme::raisedHover);
+        g.setColour (juce::Colours::white.withAlpha (0.09f));
         g.fillRoundedRectangle (slot.toFloat().withSizeKeepingCentre (static_cast<float> (slot.getWidth()) - 2.0f, 22.0f), 4.0f);
     }
 } // namespace
@@ -292,8 +293,7 @@ struct LayerList::Impl
         const auto focused = owner.hasKeyboardFocus (false);
 
         // A well, darker than the panel, so the list reads as one box that scrolls.
-        g.setColour (theme::bg);
-        g.fillRoundedRectangle (bounds, theme::controlCorner);
+        skin::well (g, bounds);
 
         {
             juce::Graphics::ScopedSaveState saved (g);
@@ -324,8 +324,11 @@ struct LayerList::Impl
                 paintDrag (g, focused);
         }
 
-        g.setColour (focused ? theme::accent.withAlpha (0.45f) : theme::line);
-        g.drawRoundedRectangle (bounds.reduced (0.5f), theme::controlCorner, 1.0f);
+        if (focused)
+        {
+            g.setColour (theme::accent.withAlpha (0.45f));
+            g.drawRoundedRectangle (bounds.withTrimmedBottom (1.0f).reduced (0.5f), theme::controlCorner, 1.0f);
+        }
     }
 
     void paintObjectRow (juce::Graphics& g, int index, juce::Rectangle<int> r, bool focused, bool lifted)
@@ -343,14 +346,18 @@ struct LayerList::Impl
 
         if (selected)
         {
-            g.setColour (theme::accent.withAlpha (0.16f));
-            g.fillRoundedRectangle (box, 5.0f);
-            g.setColour (theme::accent.withAlpha (focused ? 0.9f : 0.55f));
-            g.drawRoundedRectangle (box.reduced (0.5f), 5.0f, 1.0f);
+            // The chosen row is a raised, lit segment, as in every selector.
+            skin::segment (g, box, true, 5.0f);
+
+            if (focused)
+            {
+                g.setColour (theme::accent.withAlpha (0.55f));
+                g.drawRoundedRectangle (box.reduced (0.5f), 5.0f, 1.0f);
+            }
         }
         else if (hovered)
         {
-            g.setColour (theme::raised);
+            g.setColour (juce::Colours::white.withAlpha (0.05f));
             g.fillRoundedRectangle (box, 5.0f);
         }
 
@@ -363,7 +370,7 @@ struct LayerList::Impl
         const auto isText = row.type == ArtObject::Type::text;
 
         drawIcon (g, isText ? icons::text() : icons::image(), parts.icon, iconSize,
-                  selected ? theme::accent.brighter (0.35f) : row.visible ? theme::textDim : theme::textFaint);
+                  selected ? ember::col::lit : row.visible ? theme::textDim : theme::textFaint);
 
         g.setFont (fonts::ui (theme::controlSize, selected ? fonts::UiWeight::medium : fonts::UiWeight::regular));
         g.setColour (row.visible ? theme::text : theme::textFaint);
@@ -422,13 +429,11 @@ struct LayerList::Impl
         {
             const auto hot = hover.part == Part::paintClear;
             const auto button = parts.remove.toFloat().withSizeKeepingCentre (static_cast<float> (parts.remove.getWidth()) - 6.0f, 20.0f);
-            g.setColour (hot ? theme::raisedHover : theme::raised);
-            g.fillRoundedRectangle (button, 4.0f);
-            g.setColour (theme::line);
-            g.drawRoundedRectangle (button.reduced (0.5f), 4.0f, 1.0f);
-            g.setColour (hot ? theme::text : theme::textDim);
-            g.setFont (fonts::ui (12.0f, fonts::UiWeight::medium));
-            g.drawText ("Clear", button, juce::Justification::centred, false);
+            const skin::KeyState key { false, hot, false, true };
+            skin::key (g, button, key, 5.0f);
+            g.setColour (skin::keyInk (key));
+            g.setFont (theme::keyFont (12.0f));
+            g.drawText (theme::keyLegend ("Clear"), button.withTrimmedBottom (2.0f), juce::Justification::centred, false);
         }
 
         // The eye works once there is paint (or while the layer is hidden, to show it again).
@@ -470,8 +475,7 @@ struct LayerList::Impl
 
         g.setColour (juce::Colours::black.withAlpha (0.35f));
         g.fillRoundedRectangle (box.translated (0.0f, 2.0f), 5.0f);
-        g.setColour (theme::raisedHover);
-        g.fillRoundedRectangle (box, 5.0f);
+        skin::segment (g, box, true, 5.0f);
         g.setColour (theme::accent.withAlpha (focused ? 0.9f : 0.7f));
         g.drawRoundedRectangle (box.reduced (0.5f), 5.0f, 1.0f);
         paintRowContent (g, rows[static_cast<size_t> (index)], r, true, false);

@@ -297,7 +297,7 @@ ARTFREQ_TEST (fontsAreEmbedded)
     CHECK (fonts::artTypeface (1)->getName().containsIgnoreCase ("Space Grotesk"));
     CHECK (fonts::artTypeface (3)->getName().containsIgnoreCase ("Fraunces"));
     CHECK (fonts::mono (13.0f).getTypefacePtr()->getName().containsIgnoreCase ("DM Mono"));
-    CHECK (fonts::ui (13.0f, fonts::UiWeight::semiBold).getTypefacePtr()->getName().containsIgnoreCase ("Inter"));
+    CHECK (fonts::ui (13.0f, fonts::UiWeight::semiBold).getTypefacePtr()->getName().containsIgnoreCase ("Space Grotesk"));
     CHECK_GREATER (fonts::ui (13.0f).getHeight(), 5.0f);
     CHECK_GREATER (fonts::art (2, 40.0f).getHeight(), 20.0f);
 }

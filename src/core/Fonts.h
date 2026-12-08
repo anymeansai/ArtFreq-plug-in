@@ -2,7 +2,7 @@
 
 // The typefaces embedded in the plug-in (all SIL Open Font License, see assets/fonts).
 //
-// UI text uses Inter; numbers use DM Mono. Text drawn INTO the spectrogram uses one of the
+// UI text uses Space Grotesk; numbers use DM Mono (the two faces of the Ember look, ui/Ember.h). Text drawn INTO the spectrogram uses one of the
 // "art" fonts, chosen per text object, and Noto Emoji for the emoji in it.
 
 #include <juce_graphics/juce_graphics.h>
@@ -18,7 +18,7 @@ enum class UiWeight
     bold
 };
 
-/** Inter at the given weight and height (in points / logical pixels). */
+/** Space Grotesk at the given weight and height (in points / logical pixels). */
 juce::Font ui (float height, UiWeight weight = UiWeight::regular);
 
 /** DM Mono (tabular digits) for read-outs. */

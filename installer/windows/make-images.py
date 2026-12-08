@@ -69,9 +69,9 @@ def wizard_image(emblem, w, h):
     image.paste(art, ((W - side) // 2, top))
     draw = ImageDraw.Draw(image)
     y = top + side + round(W * 0.06)
-    y += centred_text(draw, W, y, "ArtFreq", font("Inter-SemiBold.ttf", round(W * 0.15)), WHITE)
+    y += centred_text(draw, W, y, "ArtFreq", font("SpaceGrotesk-SemiBold.ttf", round(W * 0.15)), WHITE)
     y += round(W * 0.05)
-    centred_text(draw, W, y, "by AnyMeans", font("Inter-Regular.ttf", round(W * 0.075)), GREY)
+    centred_text(draw, W, y, "by AnyMeans", font("SpaceGrotesk-Regular.ttf", round(W * 0.075)), GREY)
     return image.resize((w, h), Image.LANCZOS)
 
 

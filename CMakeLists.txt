@@ -46,7 +46,7 @@ FetchContent_MakeAvailable(JUCE)
 file(GLOB_RECURSE ARTFREQ_CORE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/core/*.cpp")
 file(GLOB_RECURSE ARTFREQ_DSP_SOURCES  CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/*.cpp")
 file(GLOB_RECURSE ARTFREQ_UI_SOURCES   CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/ui/*.cpp")
-# The fonts: Inter and DM Mono for the UI, the art fonts for text in the drawing, and Noto Emoji
+# The fonts: Space Grotesk and DM Mono for the UI, the art fonts for text in the drawing, and Noto Emoji
 # Bold for the emoji in that text (monochrome outlines, the same on every system; made from the
 # npm package @fontsource/noto-emoji by tools/make_noto_emoji.py). Their licences are beside them.
 file(GLOB         ARTFREQ_FONT_ASSETS  CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/*.ttf")

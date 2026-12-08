@@ -1,5 +1,6 @@
 #include "ShellExport.h"
 
+#include "Skin.h"
 #include "dsp/WavExporter.h"
 
 #include <algorithm>
@@ -170,20 +171,11 @@ public:
         const auto ready = owner.look == Look::ready;
         const auto hot = ready && isMouseOverOrDragging();
 
+        // A file to pick up is a raised key; until there is one, a read-out.
         if (ready)
-        {
-            g.setColour (theme::accent2.withAlpha (hot ? 0.2f : 0.12f));
-            g.fillRoundedRectangle (bounds, theme::controlCorner);
-            g.setColour (theme::accent2.withAlpha (hot ? 0.8f : 0.5f));
-        }
+            skin::key (g, getLocalBounds().toFloat(), { false, hot, false, true });
         else
-        {
-            g.setColour (theme::raised);
-            g.fillRoundedRectangle (bounds, theme::controlCorner);
-            g.setColour (theme::line);
-        }
-
-        g.drawRoundedRectangle (bounds, theme::controlCorner, 1.0f);
+            skin::field (g, getLocalBounds().toFloat(), false, false);
 
         const auto iconTop = static_cast<float> ((getHeight() - 16) / 2);
         drawIcon (g, shellIcons::waveFile(), { 7.0f, iconTop, 16.0f, 16.0f }, ready ? theme::accent2 : theme::textFaint);

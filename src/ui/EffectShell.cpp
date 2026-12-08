@@ -1,5 +1,7 @@
 #include "EffectShell.h"
 
+#include "Skin.h"
+
 #include "Actions.h"
 #include "Emblem.h"
 #include "Parameters.h"
@@ -13,8 +15,7 @@ namespace
 
     constexpr int buttonSize = 28;       // the top bar's icon buttons
     constexpr int logoSize = 22;
-    constexpr float wordmarkSize = 16.0f;
-    constexpr const char* wordmark = "ArtFreq";
+    constexpr float wordmarkSize = 14.0f;
     constexpr const char* effectMark = "FX";
 
     constexpr int toolButtonWidth = 30;
@@ -28,7 +29,7 @@ namespace
     constexpr int captionGap = 6;        // a strip's caption to its control
     constexpr int stripGroupGap = 18;    // between a strip's settings
 
-    juce::Font wordmarkFont()   { return fonts::ui (wordmarkSize, fonts::UiWeight::semiBold); }
+    juce::Font effectMarkFont() { return skin::wordmarkTagFont (wordmarkSize); }
     juce::Font hintFont()       { return fonts::ui (hintSize); }
 
     juce::RangedAudioParameter& parameter (ArtFreqProcessor& processor, const char* id)
@@ -49,7 +50,7 @@ namespace
     /** A labelled button's width: its icon, a gap of 6, its label, and a little air. */
     int labelledWidth (const juce::String& label)
     {
-        return 2 * labelledPad + 16 + 6 + textWidth (fonts::ui (theme::controlSize, fonts::UiWeight::medium), label);
+        return 2 * labelledPad + 16 + 6 + textWidth (theme::keyFont(), theme::keyLegend (label));
     }
 
     /** What a mode does with the drawing, as a verb: "carves", "draws", "stencils". */
@@ -100,7 +101,7 @@ namespace
 
     void paintStripBackground (juce::Graphics& g, juce::Component& strip, bool lineAtBottom)
     {
-        g.fillAll (theme::panel);
+        skin::panel (g, strip);
         drawHorizontalDivider (g, lineAtBottom ? strip.getHeight() - 1 : 0, 0, strip.getWidth());
     }
 } // namespace
@@ -154,40 +155,24 @@ LiveToggle::LiveToggle() : juce::Button ("Live")
 
 int LiveToggle::getIdealWidth()
 {
-    return 8 + 6 + 5 + textWidth (fonts::ui (12.5f, fonts::UiWeight::semiBold), "Live") + 8;
+    return 8 + 6 + 5 + textWidth (theme::keyFont (12.5f), "LIVE") + 9;
 }
 
 void LiveToggle::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     const auto on = getToggleState();
     const auto bounds = getLocalBounds().toFloat();
-    const auto corner = bounds.getHeight() * 0.5f;
+    const skin::KeyState state { on, highlighted, down, true };
 
-    if (on)
-    {
-        g.setColour (theme::accent2.withAlpha (down ? 0.26f : highlighted ? 0.2f : 0.14f));
-        g.fillRoundedRectangle (bounds, corner);
-        g.setColour (theme::accent2.withAlpha (0.7f));
-        g.drawRoundedRectangle (bounds.reduced (0.5f), corner, 1.0f);
-    }
-    else
-    {
-        g.setColour (down ? theme::raised.darker (0.3f) : highlighted ? theme::raisedHover : theme::raised);
-        g.fillRoundedRectangle (bounds, corner);
-        g.setColour (theme::line);
-        g.drawRoundedRectangle (bounds.reduced (0.5f), corner, 1.0f);
-    }
+    // A pill of a key with a lamp (the live view's badge has one too), then the word.
+    skin::key (g, bounds, state, bounds.getHeight() * 0.5f);
 
-    // A dot (the live view's badge has one too), then the word.
-    const auto font = fonts::ui (12.5f, on ? fonts::UiWeight::semiBold : fonts::UiWeight::medium);
-    const auto colour = on ? theme::accent2.brighter (0.2f) : highlighted || down ? theme::text : theme::textDim;
+    const auto centreY = bounds.getCentreY() - 0.5f;
+    ember::lamp (g, { 12.0f, centreY }, on);
 
-    g.setColour (on ? theme::accent2 : colour.withAlpha (0.8f));
-    g.fillEllipse (juce::Rectangle<float> (6.0f, 6.0f).withCentre ({ 11.0f, bounds.getCentreY() }));
-
-    g.setColour (colour);
-    g.setFont (font);
-    g.drawText (getButtonText(), juce::Rectangle<float> (19.0f, 0.0f, bounds.getWidth() - 19.0f, bounds.getHeight()),
+    g.setColour (skin::keyInk (state));
+    g.setFont (theme::keyFont (12.5f));
+    g.drawText ("LIVE", juce::Rectangle<float> (20.0f, 0.0f, bounds.getWidth() - 20.0f, bounds.getHeight() - 1.0f),
                 juce::Justification::centredLeft, false);
 }
 
@@ -255,20 +240,17 @@ void EffectTopBar::setLocked (bool shouldBeLocked)
 
 void EffectTopBar::paint (juce::Graphics& g)
 {
-    g.fillAll (theme::panel);
+    skin::panel (g, *this);
     drawHorizontalDivider (g, getHeight() - 1, 0, getWidth());
 
     drawEmblem (g, logoArea.toFloat());
 
     // "ArtFreq FX", centred on the bar by its cap height; FX in the playing colour, as in the
     // instrument's sibling.
-    const auto baseline = getHeight() / 2 + 6;
-    auto x = logoArea.getRight() + 8;
+    const auto baseline = getHeight() / 2 + 5;
+    const auto x = skin::wordmark (g, logoArea.getRight() + 8, baseline, wordmarkSize) + 5;
 
-    g.setFont (wordmarkFont());
-    g.setColour (theme::text);
-    g.drawSingleLineText (wordmark, x, baseline);
-    x += textWidth (wordmarkFont(), wordmark) + 4;
+    g.setFont (effectMarkFont());
     g.setColour (theme::accent2);
     g.drawSingleLineText (effectMark, x, baseline);
 
@@ -283,8 +265,8 @@ void EffectTopBar::resized()
 
     logoArea = { pad, centreY - logoSize / 2, logoSize, logoSize };
 
-    const auto markRight = logoArea.getRight() + 8 + textWidth (wordmarkFont(), wordmark) + 4
-                         + textWidth (wordmarkFont(), effectMark);
+    const auto markRight = logoArea.getRight() + 8 + skin::wordmarkWidth (wordmarkSize) + 5
+                         + textWidth (effectMarkFont(), effectMark);
 
     // From the right: settings, help, a divider, Live, redo, undo. Undo and redo come and go at
     // the open end of the row, so nothing else moves.
@@ -411,7 +393,7 @@ void EffectBottomBar::refresh()
 
 void EffectBottomBar::paint (juce::Graphics& g)
 {
-    g.fillAll (theme::panel);
+    skin::panel (g, *this);
     drawHorizontalDivider (g, 0, 0, getWidth());
 
     if (toolsShown)

@@ -2,6 +2,7 @@
 
 #include "Emblem.h"
 #include "ShellControls.h"
+#include "Skin.h"
 
 namespace artfreq::ui::shell
 {
@@ -10,11 +11,8 @@ namespace
     constexpr int logoSize = 24;
     constexpr int switchWidth = 168;
     constexpr int buttonGap = 4;
-    constexpr const char* wordmark = "ArtFreq";
-    constexpr const char* byline = "by AnyMeans";
-
-    juce::Font wordmarkFont()   { return fonts::ui (theme::wordmarkSize, fonts::UiWeight::semiBold); }
-    juce::Font bylineFont()     { return fonts::ui (theme::labelSize, fonts::UiWeight::medium); }
+    constexpr float wordmarkSize = 17.0f;
+    constexpr const char* byline = "ANYMEANS";
 
     /** The emblem (Emblem.h): the A and F monogram dissolving into spectral lines. */
     void drawLogo (juce::Graphics& g, juce::Rectangle<int> area)
@@ -79,23 +77,18 @@ void Header::setLocked (bool shouldBeLocked)
 
 void Header::paint (juce::Graphics& g)
 {
-    g.fillAll (theme::panel);
+    skin::panel (g, *this);
     drawHorizontalDivider (g, getHeight() - 1, 0, getWidth());
 
     drawLogo (g, logoArea);
 
     // Wordmark and byline share a baseline, centred on the bar by the wordmark's cap height.
-    const auto baseline = getHeight() / 2 + 7;
-    auto x = logoArea.getRight() + 10;
+    const auto baseline = getHeight() / 2 + 6;
+    const auto x = skin::wordmark (g, logoArea.getRight() + 10, baseline, wordmarkSize);
 
-    g.setColour (theme::text);
-    g.setFont (wordmarkFont());
-    g.drawSingleLineText (wordmark, x, baseline);
-    x += textWidth (wordmarkFont(), wordmark);
-
-    g.setColour (theme::textDim);
-    g.setFont (bylineFont());
-    g.drawSingleLineText (byline, x + 8, baseline);
+    g.setColour (theme::textFaint.brighter (0.2f));
+    g.setFont (skin::wordmarkTagFont (9.5f));
+    g.drawSingleLineText (byline, x + 10, baseline);
 
     if (! locked)
         drawVerticalDivider (g, dividerX, getHeight() / 2 - 10, getHeight() / 2 + 10);

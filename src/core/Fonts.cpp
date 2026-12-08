@@ -12,13 +12,13 @@ namespace
 
 enum class Face
 {
-    interRegular,
-    interMedium,
-    interSemiBold,
     interBold,
+    spaceGroteskRegular,
+    spaceGroteskMedium,
     spaceGroteskSemiBold,
     jostMedium,
     frauncesSemiBold,
+    dmMonoLight,
     dmMonoRegular,
     dmMonoMedium,
     count
@@ -46,13 +46,13 @@ const std::array<juce::Typeface::Ptr, numFaces>& faces()
             result[static_cast<size_t> (face)] = typeface;
         };
 
-        load (Face::interRegular,         ArtFreqAssets::InterRegular_ttf,         ArtFreqAssets::InterRegular_ttfSize);
-        load (Face::interMedium,          ArtFreqAssets::InterMedium_ttf,          ArtFreqAssets::InterMedium_ttfSize);
-        load (Face::interSemiBold,        ArtFreqAssets::InterSemiBold_ttf,        ArtFreqAssets::InterSemiBold_ttfSize);
         load (Face::interBold,            ArtFreqAssets::InterBold_ttf,            ArtFreqAssets::InterBold_ttfSize);
+        load (Face::spaceGroteskRegular,  ArtFreqAssets::SpaceGroteskRegular_ttf,  ArtFreqAssets::SpaceGroteskRegular_ttfSize);
+        load (Face::spaceGroteskMedium,   ArtFreqAssets::SpaceGroteskMedium_ttf,   ArtFreqAssets::SpaceGroteskMedium_ttfSize);
         load (Face::spaceGroteskSemiBold, ArtFreqAssets::SpaceGroteskSemiBold_ttf, ArtFreqAssets::SpaceGroteskSemiBold_ttfSize);
         load (Face::jostMedium,           ArtFreqAssets::JostMedium_ttf,           ArtFreqAssets::JostMedium_ttfSize);
         load (Face::frauncesSemiBold,     ArtFreqAssets::FrauncesSemiBold_ttf,     ArtFreqAssets::FrauncesSemiBold_ttfSize);
+        load (Face::dmMonoLight,          ArtFreqAssets::DMMonoLight_ttf,          ArtFreqAssets::DMMonoLight_ttfSize);
         load (Face::dmMonoRegular,        ArtFreqAssets::DMMonoRegular_ttf,        ArtFreqAssets::DMMonoRegular_ttfSize);
         load (Face::dmMonoMedium,         ArtFreqAssets::DMMonoMedium_ttf,         ArtFreqAssets::DMMonoMedium_ttfSize);
 
@@ -103,17 +103,25 @@ const ArtFont& artFont (int index) noexcept
 
 juce::Font ui (float height, UiWeight weight)
 {
-    auto which = Face::interRegular;
+    auto which = Face::spaceGroteskRegular;
 
     switch (weight)
     {
-        case UiWeight::regular:  which = Face::interRegular;  break;
-        case UiWeight::medium:   which = Face::interMedium;   break;
-        case UiWeight::semiBold: which = Face::interSemiBold; break;
-        case UiWeight::bold:     which = Face::interBold;     break;
+        case UiWeight::regular:  which = Face::spaceGroteskRegular;  break;
+        case UiWeight::medium:   which = Face::spaceGroteskMedium;   break;
+        case UiWeight::semiBold: which = Face::spaceGroteskSemiBold; break;
+        case UiWeight::bold:     which = Face::spaceGroteskSemiBold; break;   // the heaviest weight embedded
     }
 
-    return makeFont (face (which), height);
+    // Every layout here was measured with a face a little narrower and with shorter lines than
+    // Space Grotesk. The same line metrics (ascent 1984 / 2048, descent 494 / 2048 of the size) and a hair
+    // less letter spacing (0.015 em) keep the same words in the same room.
+    const auto size = juce::jmax (0.1f, height);
+    const auto typeface = face (which);
+    const auto options = (typeface != nullptr ? juce::FontOptions (typeface) : juce::FontOptions())
+                             .withPointHeight (size).withAscentOverride (1984.0f / 2048.0f).withDescentOverride (494.0f / 2048.0f);
+    const juce::Font font (options);
+    return font.getHeight() > 0.0f ? font.withExtraKerningFactor (-0.015f * size / font.getHeight()) : font;
 }
 
 juce::Font mono (float height, bool medium)

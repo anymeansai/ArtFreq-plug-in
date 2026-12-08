@@ -2,6 +2,7 @@
 
 #include "LookAndFeel.h"
 #include "Parameters.h"
+#include "Skin.h"
 
 namespace artfreq::ui::shell
 {
@@ -103,7 +104,7 @@ void StartChoice::paintButton (juce::Graphics& g, bool highlighted, bool down)
 
     if (highlighted || down)
     {
-        g.setColour (down ? theme::raised : theme::raisedHover);
+        g.setColour (juce::Colours::white.withAlpha (down ? 0.04f : 0.07f));
         g.fillRoundedRectangle (bounds, 4.0f);
     }
 
@@ -134,22 +135,10 @@ void PreviewButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     const auto enabled = isEnabled();
     const auto on = getToggleState() && enabled;
     const auto circle = getLocalBounds().toFloat().reduced (0.5f);
+    const skin::KeyState state { on, highlighted, down, enabled };
 
-    highlighted = highlighted && enabled;
-    down = down && enabled;
-
-    if (on)
-    {
-        g.setColour (down ? theme::accent2.darker (0.25f) : highlighted ? theme::accent2.brighter (0.15f) : theme::accent2);
-        g.fillEllipse (circle);
-    }
-    else
-    {
-        g.setColour (down ? theme::raised.darker (0.3f) : highlighted ? theme::raisedHover : theme::raised);
-        g.fillEllipse (circle);
-        g.setColour (highlighted ? theme::textFaint : theme::line);
-        g.drawEllipse (circle, 1.0f);
-    }
+    // A round key: pressed in and lit while it plays.
+    skin::roundKey (g, getLocalBounds().toFloat(), state);
 
     // The triangle's visual centre is left of its box centre: nudge it right.
     const auto iconSize = 20.0f;
@@ -158,8 +147,8 @@ void PreviewButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     if (! on)
         box.translate (1.0f, 0.0f);
 
-    drawIcon (g, on ? icons::stop() : icons::play(), box,
-              ! enabled ? theme::textFaint : on ? theme::bg : theme::text);
+    drawIcon (g, on ? icons::stop() : icons::play(), box.translated (0.0f, -0.5f),
+              ! enabled ? theme::textFaint : on ? ember::col::lit : theme::text);
 }
 
 //==============================================================================
@@ -389,7 +378,7 @@ void Footer::refresh()
 
 void Footer::paint (juce::Graphics& g)
 {
-    g.fillAll (theme::panel);
+    skin::panel (g, *this);
     drawHorizontalDivider (g, 0, 0, getWidth());
 
     drawVerticalDivider (g, soundDividerX, captionTop, hintTop + hintHeight);

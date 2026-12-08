@@ -12,6 +12,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <cmath>
 #include <iostream>
 
 using namespace artfreq;
@@ -58,7 +59,7 @@ namespace
         return image;
     }
 
-    /** The header's left end: emblem, "ArtFreq" and "by AnyMeans", laid out as Header::paint does. */
+    /** The header's left end: emblem, "ARTFREQ" and "ANYMEANS", laid out as Header::paint does. */
     juce::Image lockup (float scale)
     {
         constexpr int width = 300;
@@ -73,19 +74,30 @@ namespace
         const auto logo = juce::Rectangle<int> (headerPad, headerHeight / 2 - logoSize / 2, logoSize, logoSize);
         ui::drawEmblem (g, logo.toFloat());
 
-        const auto wordmarkFont = fonts::ui (ui::theme::wordmarkSize, fonts::UiWeight::semiBold);
-        const auto bylineFont = fonts::ui (ui::theme::labelSize, fonts::UiWeight::medium);
-        const auto baseline = headerHeight / 2 + 7;
+        // As skin::wordmark() and Header::paint draw them: "ART" light and "FREQ" bold in tracked
+        // capitals, then the company in small capitals.
+        constexpr float wordmarkSize = 17.0f, bylineSize = 9.5f;
+        const auto light = ui::theme::tracked (fonts::ui (wordmarkSize, fonts::UiWeight::regular), wordmarkSize, 0.14f);
+        const auto bold = ui::theme::tracked (fonts::ui (wordmarkSize, fonts::UiWeight::semiBold), wordmarkSize, 0.14f);
+        const auto bylineFont = ui::theme::tracked (fonts::ui (bylineSize, fonts::UiWeight::semiBold), bylineSize, 0.16f);
+        const auto widthOf = [] (const juce::Font& font, const char* words)
+        {
+            return static_cast<int> (std::ceil (juce::GlyphArrangement::getStringWidth (font, words)));
+        };
+        const auto baseline = headerHeight / 2 + 6;
         auto x = logo.getRight() + 10;
 
         g.setColour (ui::theme::text);
-        g.setFont (wordmarkFont);
-        g.drawSingleLineText ("ArtFreq", x, baseline);
-        x += juce::roundToInt (juce::GlyphArrangement::getStringWidth (wordmarkFont, "ArtFreq"));
+        g.setFont (light);
+        g.drawSingleLineText ("ART", x, baseline);
+        x += widthOf (light, "ART");
+        g.setFont (bold);
+        g.drawSingleLineText ("FREQ", x, baseline);
+        x += widthOf (bold, "FREQ");
 
-        g.setColour (ui::theme::textDim);
+        g.setColour (ui::theme::textFaint.brighter (0.2f));
         g.setFont (bylineFont);
-        g.drawSingleLineText ("by AnyMeans", x + 8, baseline);
+        g.drawSingleLineText ("ANYMEANS", x + 10, baseline);
         return image;
     }
 

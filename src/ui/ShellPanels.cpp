@@ -4,6 +4,7 @@
 #include "Licensing.h"
 #include "Parameters.h"
 #include "ShellHeader.h"
+#include "Skin.h"
 
 namespace artfreq::ui::shell
 {
@@ -24,11 +25,7 @@ namespace
 
     void paintCard (juce::Graphics& g, juce::Rectangle<int> bounds)
     {
-        const auto r = bounds.toFloat();
-        g.setColour (theme::panel);
-        g.fillRoundedRectangle (r, theme::panelCorner);
-        g.setColour (theme::line.brighter (0.25f));
-        g.drawRoundedRectangle (r.reduced (0.5f), theme::panelCorner, 1.0f);
+        skin::card (g, bounds.toFloat(), theme::panelCorner);
     }
 
     // ArtFreq FX's panels sit in a smaller window: a lower title row, tighter rows.
@@ -991,7 +988,7 @@ void HelpPanel::paint (juce::Graphics& g)
                                                               b.area.getY() - 1.0f, 20.0f, 20.0f);
                     g.setColour (theme::accent.withAlpha (0.18f));
                     g.fillEllipse (disc);
-                    g.setColour (theme::accent.brighter (0.35f));
+                    g.setColour (ember::col::lit);
                     g.setFont (fonts::mono (11.0f, true));
                     g.drawText (b.marker, disc, juce::Justification::centred, false);
                     b.layout.draw (g, b.area);
@@ -1020,10 +1017,7 @@ void HelpPanel::paint (juce::Graphics& g)
                     {
                         const auto keyWidth = static_cast<float> (textWidth (font, key)) + 12.0f;
                         const auto cap = juce::Rectangle<float> (keyX, b.area.getY() - 1.0f, keyWidth, 20.0f);
-                        g.setColour (theme::raised);
-                        g.fillRoundedRectangle (cap, 4.0f);
-                        g.setColour (theme::line);
-                        g.drawRoundedRectangle (cap.reduced (0.5f), 4.0f, 1.0f);
+                        skin::keyCap (g, cap);
                         g.setColour (theme::text);
                         g.setFont (font);
                         g.drawText (key, cap, juce::Justification::centred, false);

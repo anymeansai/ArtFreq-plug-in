@@ -1,6 +1,7 @@
 #include "LookAndFeel.h"
 
 #include "ShellControls.h"
+#include "Skin.h"
 
 #include <cmath>
 
@@ -14,8 +15,6 @@ namespace
     constexpr int menuItemHeight = 28;
     constexpr int menuBorder = 4;
     constexpr float menuCorner = 8.0f;
-
-    juce::Colour pressed (juce::Colour c) { return c.darker (0.3f); }
 } // namespace
 
 ArtFreqLookAndFeel::ArtFreqLookAndFeel()
@@ -33,7 +32,7 @@ ArtFreqLookAndFeel::ArtFreqLookAndFeel()
     setColour (juce::Label::outlineWhenEditingColourId, none);
 
     setColour (juce::TextEditor::textColourId, theme::text);
-    setColour (juce::TextEditor::backgroundColourId, theme::raised);
+    setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xff090a0d));
     setColour (juce::TextEditor::outlineColourId, theme::line);
     setColour (juce::TextEditor::focusedOutlineColourId, theme::accent);
     setColour (juce::TextEditor::shadowColourId, none);
@@ -44,7 +43,7 @@ ArtFreqLookAndFeel::ArtFreqLookAndFeel()
     setColour (juce::TextButton::buttonColourId, theme::raised);
     setColour (juce::TextButton::buttonOnColourId, theme::accent);
     setColour (juce::TextButton::textColourOffId, theme::text);
-    setColour (juce::TextButton::textColourOnId, juce::Colours::white);
+    setColour (juce::TextButton::textColourOnId, ember::col::lit);
     setColour (juce::ToggleButton::textColourId, theme::text);
     setColour (juce::ToggleButton::tickColourId, theme::accent);
     setColour (juce::ToggleButton::tickDisabledColourId, theme::textFaint);
@@ -64,7 +63,7 @@ ArtFreqLookAndFeel::ArtFreqLookAndFeel()
 
     setColour (juce::Slider::backgroundColourId, theme::line);
     setColour (juce::Slider::trackColourId, theme::accent);
-    setColour (juce::Slider::thumbColourId, theme::text);
+    setColour (juce::Slider::thumbColourId, ember::col::pointer);
     setColour (juce::Slider::rotarySliderFillColourId, theme::accent);
     setColour (juce::Slider::rotarySliderOutlineColourId, theme::line);
     setColour (juce::Slider::textBoxTextColourId, theme::textDim);
@@ -122,47 +121,21 @@ juce::Font ArtFreqLookAndFeel::controlFont()
 
 //==============================================================================
 void ArtFreqLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
-                                           float sliderPos, float startAngle, float endAngle, juce::Slider& slider)
+                                           float sliderPos, float, float, juce::Slider& slider)
 {
-    const auto enabled = slider.isEnabled();
-    const auto hot = enabled && (slider.isMouseOverOrDragging());
+    // A dark knob with a ring of LEDs that shows the value (the angles are Ember's own: 7:30 to 4:30).
     const auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat();
     const auto size = juce::jmin (bounds.getWidth(), bounds.getHeight());
-    const auto centre = bounds.getCentre();
-    const auto arcRadius = size * 0.5f - 2.0f;
-    const auto arcWidth = 3.0f;
-    const auto angle = startAngle + sliderPos * (endAngle - startAngle);
+    const auto dial = juce::Rectangle<float> (size, size).withCentre (bounds.getCentre());
+    const auto enabled = slider.isEnabled();
 
-    // Track and value arcs.
-    juce::Path track;
-    track.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, endAngle, true);
-    g.setColour (theme::line);
-    g.strokePath (track, juce::PathStrokeType (arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    skin::knob (g, dial, sliderPos, enabled, enabled && slider.isMouseOverOrDragging());
 
-    if (sliderPos > 0.001f)
+    if (slider.hasKeyboardFocus (false))
     {
-        juce::Path value;
-        value.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, angle, true);
-        g.setColour (enabled ? theme::accent : theme::textFaint);
-        g.strokePath (value, juce::PathStrokeType (arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (theme::accent.withAlpha (0.7f));
+        g.drawEllipse (dial.reduced (size * 0.17f), 1.0f);
     }
-
-    // The body: a raised disc with a 1 px outline and a pointer.
-    const auto bodyRadius = arcRadius - 6.0f;
-    const auto body = juce::Rectangle<float> (bodyRadius * 2.0f, bodyRadius * 2.0f).withCentre (centre);
-
-    g.setColour (slider.isMouseButtonDown() ? theme::raised : hot ? theme::raisedHover : theme::raised);
-    g.fillEllipse (body);
-    g.setColour (slider.hasKeyboardFocus (false) ? theme::accent : hot ? theme::textFaint : theme::line);
-    g.drawEllipse (body.reduced (0.5f), 1.0f);
-
-    juce::Path pointer;
-    const auto inner = centre.getPointOnCircumference (bodyRadius * 0.28f, angle);
-    const auto outer = centre.getPointOnCircumference (bodyRadius * 0.78f, angle);
-    pointer.startNewSubPath (inner);
-    pointer.lineTo (outer);
-    g.setColour (enabled ? theme::text : theme::textFaint);
-    g.strokePath (pointer, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 void ArtFreqLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height,
@@ -175,10 +148,10 @@ void ArtFreqLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int 
     if (style == juce::Slider::LinearBar || style == juce::Slider::LinearBarVertical)
     {
         const auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat();
-        g.setColour (theme::raised);
-        g.fillRoundedRectangle (bounds, theme::controlCorner);
+        skin::field (g, bounds, slider.hasKeyboardFocus (true), hot);
 
-        auto filled = bounds;
+        const auto inner = bounds.withTrimmedBottom (1.0f);
+        auto filled = inner;
 
         if (style == juce::Slider::LinearBar)
         {
@@ -207,15 +180,25 @@ void ArtFreqLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int 
             // rather than a squashed pill. The number on top is drawn in full text colour.
             juce::Graphics::ScopedSaveState saved (g);
             juce::Path shape;
-            shape.addRoundedRectangle (bounds, theme::controlCorner);
+            shape.addRoundedRectangle (inner.reduced (1.0f), theme::controlCorner - 1.0f);
             g.reduceClipRegion (shape);
 
-            g.setColour (colour.withAlpha (hot ? 0.42f : 0.34f));
+            // Lit along the heat ramp, dimly: the number is read on top of it.
+            if (enabled)
+            {
+                juce::ColourGradient heat (ember::heat (0.0f), inner.getX(), 0.0f, ember::heat (0.7f), inner.getRight(), 0.0f, false);
+                g.setGradientFill (heat);
+                g.setOpacity (hot ? 0.5f : 0.4f);
+            }
+            else
+            {
+                g.setColour (colour.withAlpha (0.3f));
+            }
+
             g.fillRect (filled);
+            g.setOpacity (1.0f);
         }
 
-        g.setColour (slider.hasKeyboardFocus (true) ? theme::accent : hot ? theme::textFaint : theme::line);
-        g.drawRoundedRectangle (bounds.reduced (0.5f), theme::controlCorner, 1.0f);
         return;
     }
 
@@ -249,17 +232,21 @@ void ArtFreqLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int 
         thumb = { cx, sliderPos };
     }
 
-    g.setColour (theme::line);
+    juce::ignoreUnused (fill, thumbRadius);
+
+    if (horizontal)
+    {
+        skin::sliderTrack (g, track, sliderPos, enabled);
+        skin::sliderCap (g, thumb, enabled, hot);
+        return;
+    }
+
+    g.setColour (juce::Colour (0xff040506));
     g.fillRoundedRectangle (track, trackThickness * 0.5f);
     g.setColour (enabled ? theme::accent : theme::textFaint);
     g.fillRoundedRectangle (fill, trackThickness * 0.5f);
-
-    // The thumb: a light disc, ringed in the background colour so it stands off the track.
-    const auto disc = juce::Rectangle<float> (thumbRadius * 2.0f, thumbRadius * 2.0f).withCentre (thumb);
-    g.setColour (theme::panel);
-    g.fillEllipse (disc.expanded (1.5f));
-    g.setColour (enabled ? (slider.isMouseButtonDown() ? theme::text.darker (0.15f) : theme::text) : theme::textFaint);
-    g.fillEllipse (disc);
+    g.setColour (enabled ? ember::col::pointer : theme::textFaint);
+    g.fillEllipse (juce::Rectangle<float> (12.0f, 12.0f).withCentre (thumb));
 }
 
 int ArtFreqLookAndFeel::getSliderThumbRadius (juce::Slider& slider)
@@ -313,13 +300,18 @@ void ArtFreqLookAndFeel::fillTextEditorBackground (juce::Graphics& g, int width,
     // A field inside a value label fills the label: no rounded box of its own.
     if (dynamic_cast<juce::Label*> (editor.getParentComponent()) != nullptr)
     {
-        g.setColour (theme::raised);
+        g.setColour (juce::Colour (0xff090a0d));
         g.fillRoundedRectangle (juce::Rectangle<int> (width, height).toFloat(), 4.0f);
         return;
     }
 
-    g.setColour (editor.isEnabled() ? fill : fill.withMultipliedAlpha (0.5f));
-    g.fillRoundedRectangle (juce::Rectangle<int> (width, height).toFloat(), theme::controlCorner);
+    // A recessed field; its ring is drawn by drawTextEditorOutline.
+    const juce::Graphics::ScopedSaveState saved (g);
+
+    if (! editor.isEnabled())
+        g.setOpacity (0.5f);
+
+    skin::field (g, juce::Rectangle<int> (width, height).toFloat(), false, false);
 }
 
 void ArtFreqLookAndFeel::drawTextEditorOutline (juce::Graphics& g, int width, int height, juce::TextEditor& editor)
@@ -342,64 +334,42 @@ void ArtFreqLookAndFeel::drawTextEditorOutline (juce::Graphics& g, int width, in
     if (editor.isEnabled() && editor.hasKeyboardFocus (true) && ! editor.isReadOnly())
         g.setColour (focused);
     else if (editor.isEnabled() && editor.isMouseOver (true))
-        g.setColour (theme::textFaint);
+        g.setColour (juce::Colours::white.withAlpha (0.14f));
     else
-        g.setColour (outline);
+        return;   // at rest the field's own recess is its edge
 
-    g.drawRoundedRectangle (bounds, theme::controlCorner, 1.0f);
+    g.drawRoundedRectangle (bounds.withTrimmedBottom (1.0f), theme::controlCorner - 0.5f, 1.0f);
 }
 
 //==============================================================================
 void ArtFreqLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour&,
                                                bool isHighlighted, bool isDown)
 {
-    const auto bounds = button.getLocalBounds().toFloat().reduced (0.5f);
+    const auto bounds = button.getLocalBounds().toFloat();
     const auto enabled = button.isEnabled();
-    const auto danger = isDanger (button);
-    const auto on = button.getToggleState();
+    const skin::KeyState state { button.getToggleState(), isHighlighted, isDown, enabled };
 
-    auto fill = theme::raised;
-    auto outline = theme::line;
-
-    if (! enabled)
-    {
-        fill = theme::raised.withMultipliedAlpha (0.6f);
-    }
-    else if (on)
-    {
-        fill = theme::accent.withAlpha (isDown ? 0.32f : isHighlighted ? 0.26f : 0.2f);
-        outline = theme::accent.withAlpha (0.75f);
-    }
-    else if (isDown)
-    {
-        fill = danger ? theme::danger.darker (0.2f) : pressed (theme::raised);
-        outline = danger ? theme::danger : theme::line;
-    }
-    else if (isHighlighted)
-    {
-        fill = danger ? theme::danger : theme::raisedHover;
-        outline = danger ? theme::danger : theme::textFaint.withAlpha (0.6f);
-    }
-
-    g.setColour (fill);
-    g.fillRoundedRectangle (bounds, theme::controlCorner);
-    g.setColour (outline);
-    g.drawRoundedRectangle (bounds, theme::controlCorner, 1.0f);
+    // A destructive button turns the danger colour under the mouse.
+    if (isDanger (button) && enabled && ! state.on && (isHighlighted || isDown))
+        skin::colourKey (g, bounds, theme::danger, state);
+    else
+        skin::key (g, bounds, state);
 }
 
 void ArtFreqLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& button, bool isHighlighted, bool isDown)
 {
     const auto enabled = button.isEnabled();
-    const auto dangerHot = isDanger (button) && enabled && (isHighlighted || isDown);
+    const auto dangerHot = isDanger (button) && enabled && ! button.getToggleState() && (isHighlighted || isDown);
 
     g.setFont (getTextButtonFont (button, button.getHeight()));
-    g.setColour (! enabled ? theme::textFaint : dangerHot ? juce::Colours::white : theme::text);
-    g.drawText (button.getButtonText(), button.getLocalBounds().reduced (8, 0), juce::Justification::centred, true);
+    g.setColour (dangerHot ? theme::onAccent : skin::keyInk ({ button.getToggleState(), isHighlighted, isDown, enabled }));
+    g.drawText (theme::keyLegend (button.getButtonText()), button.getLocalBounds().reduced (8, 0).withTrimmedBottom (1),
+                juce::Justification::centred, true);
 }
 
 juce::Font ArtFreqLookAndFeel::getTextButtonFont (juce::TextButton&, int buttonHeight)
 {
-    return fonts::ui (buttonHeight < 24 ? 12.0f : theme::controlSize, fonts::UiWeight::medium);
+    return theme::keyFont (buttonHeight < 24 ? 12.0f : theme::controlSize);
 }
 
 void ArtFreqLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, bool isHighlighted, bool isDown)
@@ -418,20 +388,18 @@ void ArtFreqLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton
 void ArtFreqLookAndFeel::drawTickBox (juce::Graphics& g, juce::Component&, float x, float y, float w, float h,
                                       bool ticked, bool isEnabled, bool isHighlighted, bool isDown)
 {
-    const auto box = juce::Rectangle<float> (x, y, w, h).reduced (0.5f);
+    // A small recessed window; ticked, a lit mark shows in it.
+    const auto box = juce::Rectangle<float> (x, y, w, h);
+    const juce::Graphics::ScopedSaveState saved (g);
 
-    g.setColour (ticked ? (isEnabled ? theme::accent : theme::textFaint)
-                        : isDown ? pressed (theme::raised) : isHighlighted ? theme::raisedHover : theme::raised);
-    g.fillRoundedRectangle (box, 4.0f);
+    if (! isEnabled)
+        g.setOpacity (0.5f);
 
-    if (! ticked)
-    {
-        g.setColour (isHighlighted ? theme::textFaint : theme::line);
-        g.drawRoundedRectangle (box, 4.0f, 1.0f);
-        return;
-    }
+    skin::field (g, box, false, (isHighlighted || isDown) && isEnabled, 4.0f);
 
-    shell::drawIcon (g, shell::shellIcons::check(), box.reduced (2.0f), juce::Colours::white);
+    if (ticked)
+        shell::drawIcon (g, shell::shellIcons::check(), box.withTrimmedBottom (1.0f).reduced (2.0f),
+                         isEnabled ? ember::col::lit : theme::textFaint);
 }
 
 //==============================================================================
@@ -443,12 +411,17 @@ void ArtFreqLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height,
     const auto hot = enabled && box.isMouseOver (true);
     const auto open = box.isPopupActive();
 
-    g.setColour (isButtonDown ? pressed (theme::raised) : hot ? theme::raisedHover : theme::raised);
-    g.fillRoundedRectangle (bounds, theme::controlCorner);
-    g.setColour (open || box.hasKeyboardFocus (false) ? theme::accent : hot ? theme::textFaint.withAlpha (0.6f) : theme::line);
-    g.drawRoundedRectangle (bounds, theme::controlCorner, 1.0f);
+    juce::ignoreUnused (bounds);
+    skin::key (g, juce::Rectangle<int> (width, height).toFloat(), { false, hot, isButtonDown || open, enabled });
 
-    const auto arrowBox = juce::Rectangle<float> (static_cast<float> (width - 24), (static_cast<float> (height) - 16.0f) * 0.5f, 16.0f, 16.0f);
+    if (open || box.hasKeyboardFocus (false))
+    {
+        g.setColour (theme::accent.withAlpha (0.85f));
+        g.drawRoundedRectangle (juce::Rectangle<int> (width, height).toFloat().reduced (1.5f).withTrimmedBottom (1.0f),
+                                theme::controlCorner - 1.5f, 1.0f);
+    }
+
+    const auto arrowBox = juce::Rectangle<float> (static_cast<float> (width - 24), (static_cast<float> (height) - 17.0f) * 0.5f, 16.0f, 16.0f);
     shell::drawIcon (g, shell::shellIcons::chevronDown(), arrowBox,
                      ! enabled ? theme::textFaint : hot || open ? theme::text : theme::textDim);
 }
@@ -460,7 +433,7 @@ juce::Font ArtFreqLookAndFeel::getComboBoxFont (juce::ComboBox& box)
 
 void ArtFreqLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
 {
-    label.setBounds (2, 1, box.getWidth() - 28, box.getHeight() - 2);
+    label.setBounds (2, 1, box.getWidth() - 28, box.getHeight() - 3);
     label.setBorderSize ({ 0, 8, 0, 0 });
     label.setFont (getComboBoxFont (box));
     label.setColour (juce::Label::textColourId, box.isEnabled() ? theme::text : theme::textFaint);
@@ -505,10 +478,7 @@ void ArtFreqLookAndFeel::drawPopupMenuBackgroundWithOptions (juce::Graphics& g, 
 {
     const auto bounds = juce::Rectangle<int> (width, height).toFloat();
 
-    g.setColour (theme::panel);
-    g.fillRoundedRectangle (bounds, menuCorner);
-    g.setColour (theme::line.brighter (0.15f));
-    g.drawRoundedRectangle (bounds.reduced (0.5f), menuCorner, 1.0f);
+    skin::card (g, bounds, menuCorner);
 }
 
 void ArtFreqLookAndFeel::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Rectangle<int>& area,
@@ -526,16 +496,16 @@ void ArtFreqLookAndFeel::drawPopupMenuItemWithOptions (juce::Graphics& g, const 
 
     if (isHighlighted && item.isEnabled)
     {
-        g.setColour (theme::raisedHover);
+        g.setColour (juce::Colours::white.withAlpha (0.07f));
         g.fillRoundedRectangle (row, 4.0f);
     }
 
     if (item.isTicked)
         shell::drawIcon (g, shell::shellIcons::check(),
-                         { row.getX() + 6.0f, row.getCentreY() - 7.0f, 14.0f, 14.0f }, theme::accent.brighter (0.3f));
+                         { row.getX() + 6.0f, row.getCentreY() - 7.0f, 14.0f, 14.0f }, theme::accent);
 
     g.setFont (getPopupMenuFont());
-    g.setColour (! item.isEnabled ? theme::textFaint : item.isTicked || isHighlighted ? theme::text : theme::textDim);
+    g.setColour (! item.isEnabled ? theme::textFaint : item.isTicked ? ember::col::lit : isHighlighted ? theme::text : theme::textDim);
     g.drawText (item.text, row.withTrimmedLeft (28.0f).withTrimmedRight (8.0f), juce::Justification::centredLeft, true);
 
     if (item.subMenu != nullptr)
@@ -592,10 +562,7 @@ void ArtFreqLookAndFeel::drawTooltip (juce::Graphics& g, const juce::String& tex
 {
     const auto bounds = juce::Rectangle<int> (width, height).toFloat();
 
-    g.setColour (theme::raised);
-    g.fillRoundedRectangle (bounds, theme::controlCorner);
-    g.setColour (theme::line.brighter (0.2f));
-    g.drawRoundedRectangle (bounds.reduced (0.5f), theme::controlCorner, 1.0f);
+    skin::card (g, bounds, theme::controlCorner);
 
     g.setColour (theme::text);
     g.setFont (fonts::ui (12.0f));

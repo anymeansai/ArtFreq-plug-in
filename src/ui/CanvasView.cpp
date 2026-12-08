@@ -7,6 +7,7 @@
 #include "FastPreview.h"
 #include "KeyFocus.h"
 #include "MeasuredPreview.h"
+#include "Skin.h"
 #include "Theme.h"
 #include "Widgets.h"
 #include "core/Compositor.h"
@@ -1361,22 +1362,11 @@ struct CanvasView::Impl
     {
         const auto a = area();
 
-        if (a.isEmpty())
-        {
-            g.fillAll (theme::bg);
-            return;
-        }
+        // The glass screen around the drawing, which covers the rest.
+        skin::screen (g, owner, owner.getLocalBounds(), a);
 
-        // The background only around the drawing, which covers the rest.
-        {
-            const auto bounds = owner.getLocalBounds();
-            const auto inner = a.getSmallestIntegerContainer();
-            g.setColour (theme::bg);
-            g.fillRect (bounds.withBottom (inner.getY()));
-            g.fillRect (bounds.withTop (inner.getBottom()));
-            g.fillRect (bounds.withTop (inner.getY()).withBottom (inner.getBottom()).withRight (inner.getX()));
-            g.fillRect (bounds.withTop (inner.getY()).withBottom (inner.getBottom()).withLeft (inner.getRight()));
-        }
+        if (a.isEmpty())
+            return;
 
         const auto drawingBounds = a.getSmallestIntegerContainer();
 
@@ -1400,13 +1390,16 @@ struct CanvasView::Impl
 
             if (playheadShown)
             {
-                g.setColour (theme::accent2);
-                g.fillRect (juce::Rectangle<float> (std::round (playheadX - playheadWidth * 0.5f), a.getY(), playheadWidth, a.getHeight()));
+                // White-hot with a dark rail each side: it reads over every colour of the picture.
+                const juce::Rectangle<float> line (std::round (playheadX - playheadWidth * 0.5f), a.getY(), playheadWidth, a.getHeight());
+                g.setColour (juce::Colours::black.withAlpha (0.45f));
+                g.fillRect (line.expanded (1.0f, 0.0f));
+                g.setColour (theme::mark);
+                g.fillRect (line);
             }
         }
 
-        g.setColour (theme::line);
-        g.drawRect (a.expanded (1.0f), 1.0f);
+        skin::pictureFrame (g, a);
 
         if (playheadShown)
             paintPlayheadCap (g, a);
@@ -1448,7 +1441,7 @@ struct CanvasView::Impl
 
             if (object->visible)
             {
-                g.setColour (theme::accent);
+                g.setColour (theme::mark);
 
                 if (upright)
                     g.drawRect (juce::Rectangle<float> (std::floor (r.getX()), std::floor (r.getY()),
@@ -1461,7 +1454,7 @@ struct CanvasView::Impl
             {
                 // A hidden object (picked in the layer list) is silent and not drawn: a faint
                 // dashed outline and a tag say where it is, so it can still be moved.
-                g.setColour (theme::accent.withAlpha (0.6f));
+                g.setColour (theme::mark.withAlpha (0.6f));
 
                 if (upright)
                     drawDashedRectangle (g, r, 3.0f);
@@ -1513,7 +1506,7 @@ struct CanvasView::Impl
         cap.addTriangle (x - playheadCapWidth * 0.5f, bottom - playheadCapHeight,
                          x + playheadCapWidth * 0.5f, bottom - playheadCapHeight,
                          x, bottom);
-        g.setColour (theme::accent2);
+        g.setColour (theme::mark);
         g.fillPath (cap);
     }
 
@@ -1573,21 +1566,21 @@ struct CanvasView::Impl
         {
             // The rotate handle: a knob on a short stem off the top edge.
             const auto handle = rotateHandleOf (*object);
-            g.setColour (theme::accent);
+            g.setColour (theme::mark);
             g.drawLine ({ handle.stem, handle.knob }, 1.0f);
             const auto knob = juce::Rectangle<float> (rotateKnobRadius * 2.0f, rotateKnobRadius * 2.0f).withCentre (handle.knob);
-            g.setColour (theme::text);
+            g.setColour (theme::mark);
             g.fillEllipse (knob);
-            g.setColour (theme::accent);
+            g.setColour (theme::onAccent);
             g.drawEllipse (knob, 1.0f);
 
             for (const auto c : turnedHandleCentres (*object))
             {
                 const auto h = juce::Rectangle<float> (handleSize, handleSize)
                                    .withCentre ({ std::floor (c.x) + 0.5f, std::floor (c.y) + 0.5f });
-                g.setColour (theme::text);
+                g.setColour (theme::mark);
                 g.fillRect (h);
-                g.setColour (theme::accent);
+                g.setColour (theme::onAccent);
                 g.drawRect (h, 1.0f);
             }
         }

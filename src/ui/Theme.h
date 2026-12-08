@@ -1,6 +1,7 @@
 #pragma once
 
 // Colours, sizes and the spectrogram colour map. See docs/DESIGN.md, "Look".
+// How the parts are drawn (keys, wells, knobs, screens) is in Skin.h and Ember.h.
 
 #include "core/Fonts.h"
 
@@ -11,17 +12,20 @@
 namespace artfreq::ui::theme
 {
 
-inline const juce::Colour bg          { 0xff0b0d12 };
-inline const juce::Colour panel       { 0xff12151c };
-inline const juce::Colour raised      { 0xff1a1e27 };
-inline const juce::Colour raisedHover { 0xff222735 };
-inline const juce::Colour line        { 0xff262b36 };
+// The Ember look (Ember.h): a near-black chassis, and colour only as light.
+inline const juce::Colour bg          { 0xff0c0d11 };   // behind everything
+inline const juce::Colour panel       { 0xff13151a };   // the chassis: header, side panel, footer
+inline const juce::Colour raised      { 0xff1d2029 };   // key faces, cards
+inline const juce::Colour raisedHover { 0xff272b36 };
+inline const juce::Colour line        { 0xff2a2e38 };   // outlines, unlit marks
 inline const juce::Colour text        { 0xffe8ebf2 };
-inline const juce::Colour textDim     { 0xff8c94a6 };
-inline const juce::Colour textFaint   { 0xff5a6274 };
-inline const juce::Colour accent      { 0xff7c6cff };
-inline const juce::Colour accent2     { 0xff36d7c4 };
-inline const juce::Colour danger      { 0xffff5c6c };
+inline const juce::Colour textDim     { 0xff98a0b2 };
+inline const juce::Colour textFaint   { 0xff687083 };
+inline const juce::Colour accent      { 0xfff9a13a };   // the ember: whatever is chosen or focused glows this
+inline const juce::Colour accent2     { 0xfffce7a0 };   // lit: playing, live, ready
+inline const juce::Colour danger      { 0xffff6a55 };
+inline const juce::Colour onAccent    { 0xff17120a };   // text on an accent or danger fill
+inline const juce::Colour mark        { 0xfffff6e2 };   // marks over the spectrogram, whose colours are the ember's own
 
 inline constexpr float controlCorner = 6.0f;
 inline constexpr float panelCorner = 10.0f;
@@ -30,7 +34,6 @@ inline constexpr float panelCorner = 10.0f;
 inline constexpr float labelSize = 11.0f;    // uppercase labels, +6 % tracking
 inline constexpr float controlSize = 13.0f;
 inline constexpr float titleSize = 15.0f;
-inline constexpr float wordmarkSize = 20.0f;
 
 /** The spectrogram colour map: t = 0 silent, t = 1 loudest. Used by the canvas and the live
     view so they look alike. */
@@ -65,7 +68,24 @@ inline const std::array<juce::PixelARGB, 256>& spectrumTable()
     return table;
 }
 
-/** Uppercase label text with the design's tracking. */
-inline juce::Font labelFont() { return fonts::ui (labelSize, fonts::UiWeight::medium).withExtraKerningFactor (0.06f); }
+/** `font` with letter spacing of `ems` (as a design tool counts it: JUCE counts in font heights). */
+inline juce::Font tracked (const juce::Font& font, float size, float ems)
+{
+    return font.getHeight() > 0.0f ? font.withExtraKerningFactor (ems * size / font.getHeight()) : font;
+}
+
+/** Uppercase label text: what is printed on the chassis. */
+inline juce::Font labelFont() { return tracked (fonts::ui (10.0f, fonts::UiWeight::semiBold), 10.0f, 0.13f); }
+
+/** The legend of a key (a button, a segment, a chip): capitals, smaller than other text of the
+    same nominal `size`, so that a legend is about as wide as the same words in mixed case.
+    Whatever measures a legend uses keyFont() and keyLegend() too. */
+inline juce::Font keyFont (float size = controlSize)
+{
+    const auto capsSize = size * 0.77f;
+    return tracked (fonts::ui (capsSize, fonts::UiWeight::semiBold), capsSize, 0.08f);
+}
+
+inline juce::String keyLegend (const juce::String& words) { return words.toUpperCase(); }
 
 } // namespace artfreq::ui::theme

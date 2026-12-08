@@ -672,7 +672,7 @@ therefore registered twice: **ArtFreq** (Instrument, Generator; unchanged) and *
   +--------------------------------------------------------------------------------+
   ```
 
-  - **Top bar** (`EffectTopBar`, 44 px): the emblem (22 px) and "ArtFreq FX" (Inter SemiBold 16,
+  - **Top bar** (`EffectTopBar`, 44 px): the emblem (22 px) and "ARTFREQ FX" (tracked capitals, 14,
     FX in accent2; no byline, the window is small). Mode: a segmented Carve | Carve + Draw |
     Stencil | Draw (252 px; it needs no caption, its four choices name it; its tooltip says what
     each does). DEPTH and a number field (62 px, "-80 dB": drag, click to type), shown in the
@@ -923,36 +923,52 @@ the panels, the look, and the keys.
 
 ### Look
 
-Dark, quiet, precise; colour only where it means something.
+Ember, the hardware look every AnyMeans plug-in shares: a near-black anodised chassis, raised
+keys, dark knobs with a metal collar and a ring of LEDs, recessed wells and fields, and a glass
+screen round the canvas. Colour appears only as light: the spectrogram's own heat ramp on rings,
+sliders and bars, and a warm glow on whatever is switched on.
 
 | token | value | use |
 | --- | --- | --- |
-| bg | #0B0D12 | window background |
-| panel | #12151C | header, side panel, footer |
-| raised | #1A1E27 | buttons, fields, segmented controls |
-| raisedHover | #222735 | hover |
-| line | #262B36 | dividers, control outlines |
-| text | #E8EBF2 | primary text |
-| textDim | #8C94A6 | labels, secondary |
-| textFaint | #5A6274 | axis labels, hints |
-| accent | #7C6CFF | selection, active tool, focused control, playhead |
-| accent2 | #36D7C4 | "playing" state, preview button on, live indicator |
-| danger | #FF5C6C | delete hover |
+| bg | #0C0D11 | the darkest chassis tone, dimming behind dialogs |
+| panel | #13151A | chassis (header, side panel, footer), lit from the top of the window |
+| raised | #1D2029 | the lightest chassis tone |
+| raisedHover | #272B36 | hover |
+| line | #2A2E38 | hairlines; a divider in this colour is drawn as a groove |
+| text | #E8EBF2 | values, titles |
+| textDim | #98A0B2 | captions, secondary |
+| textFaint | #687083 | axis labels, hints |
+| accent | #F9A13A | the ember: focus rings, the primary key, selection in lists |
+| accent2 | #FCE7A0 | lit: a key that is on, "playing", the live indicator |
+| danger | #FF6A55 | delete, errors |
+| onAccent | #17120A | text on an accent or danger key |
+| mark | #FFF6E2 | marks over the picture: selection, handles, playhead (white-hot, dark edged) |
 
 Spectrogram colour map (silent to loudest), used on the canvas and the live view so they look
-alike: #07080C, #1B1036, #3D1466, #7A1F7F, #B83A6E, #E8664A, #F9A13A, #FCE7A0, #FFFFFF.
+alike: #07080C, #1B1036, #3D1466, #7A1F7F, #B83A6E, #E8664A, #F9A13A, #FCE7A0, #FFFFFF. The
+picture itself is never tinted, gridded or glazed: the canvas shows the real sound, pixel for
+pixel; only its surround is a screen.
 
-Fonts: Inter (UI), DM Mono (numbers). Sizes: 11 px labels (uppercase, +6 % tracking),
-13 px controls, 15 px section titles, 20 px wordmark.
+Fonts: Space Grotesk (labels, text), DM Mono (numbers). Its lines and letter spacing are set to
+the measurements the layouts were made with (`fonts::ui`). Captions and the legends of keys are
+capitals, tracked 8 to 13 % (`theme::labelFont`, `theme::keyFont`, `theme::keyLegend`: whatever
+measures a legend uses the same helpers). Sizes: 10 px captions, 13 px controls (10 px as a
+key's capitals), 15 px section titles, 17 px wordmark.
 
-Corners 6 px on controls, 10 px on panels. No gradients on controls; 1 px `line` outlines;
-focus/active = accent outline or fill. Hover states on everything clickable.
+Where it is drawn: `Ember.h / .cpp` is the shared module (palette, heat ramp, keys, wells, knobs,
+lamps, glass), the same file in every AnyMeans plug-in; `Skin.h / .cpp` fits it to ArtFreq's
+controls (a key's face, edge and the start of its shadow all inside the control's own bounds, so
+nothing is painted outside a component); `Theme.h` holds the tokens above. Layout, sizes and
+behaviour are unchanged from the flat look: only the paint differs.
+
+Corners 6 px on controls, 10 px on panels, 8 px on the glass. Hover states on everything
+clickable; focus = an ember ring.
 
 ### Layout (100 %)
 
 ```
 +--------------------------------------------------------------------------------------+
-| Header 52: ArtFreq wordmark + "by AnyMeans" | [Canvas | Live] | undo redo | ? | gear  |
+| Header 52: ARTFREQ wordmark + "ANYMEANS"    | [Canvas | Live] | undo redo | ? | gear  |
 +--------------------------------------------------------------------------------------+
 | Toolbar 44: [Select][Brush][Erase]  Size --o-- Soft --o-- Strength --o-- | +Text +Image | Clear |
 +-------------------------------------------------------------------+------------------+
@@ -1256,8 +1272,8 @@ crossbar carries on as the F's middle arm), solid white on the left and dissolvi
 into horizontal lines in the spectrogram's colours with growing gaps, as a drawing looks once it
 has become sound. Vector paths, no fonts; the number of lines follows the size in physical
 pixels (whole-pixel lines and gaps at header size, about 30 lines when large).
-`ArtFreqEmblemLab <dir> [--docs file.png]` renders it to PNGs. Then the wordmark "ArtFreq"
-(Inter SemiBold 20) and "by AnyMeans" (11 px dim). Segmented Canvas | Live, centred.
+`ArtFreqEmblemLab <dir> [--docs file.png]` renders it to PNGs. Then the wordmark "ARTFREQ"
+(tracked capitals, ART light and FREQ bold, 17) and "ANYMEANS" (9.5 px, faint). Segmented Canvas | Live, centred.
 Undo / Redo icon buttons (also Cmd+Z / Cmd+Shift+Z). "?" opens the help panel; gear opens
 settings. Icons are drawn with juce::Path (no image assets).
 

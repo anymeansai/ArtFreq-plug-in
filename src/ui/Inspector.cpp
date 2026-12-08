@@ -5,6 +5,7 @@
 #include "LayerList.h"
 #include "Parameters.h"
 #include "ShellControls.h"
+#include "Skin.h"
 #include "Theme.h"
 #include "Widgets.h"
 #include "core/Compositor.h"
@@ -213,14 +214,11 @@ namespace
             const auto bounds = getLocalBounds().toFloat();
             const auto hot = highlighted || down;
 
-            g.setColour (hot ? theme::danger.withAlpha (down ? 0.24f : 0.14f) : theme::raised);
-            g.fillRoundedRectangle (bounds, theme::controlCorner);
-            g.setColour (hot ? theme::danger.withAlpha (0.8f) : theme::line);
-            g.drawRoundedRectangle (bounds.reduced (0.5f), theme::controlCorner, 1.0f);
+            skin::key (g, bounds, { false, highlighted, down, true });
 
-            const auto colour = hot ? theme::danger : theme::textDim;
-            const auto font = fonts::ui (theme::controlSize, fonts::UiWeight::medium);
-            const auto label = getButtonText();
+            const auto colour = hot ? theme::danger : ember::col::keyText;
+            const auto font = theme::keyFont();
+            const auto label = theme::keyLegend (getButtonText());
             const auto textWidth = juce::GlyphArrangement::getStringWidth (font, label);
             constexpr float iconSize = 16.0f, gap = 6.0f;
             auto icon = icons::trash();
@@ -229,18 +227,18 @@ namespace
             if (bounds.getWidth() < iconSize + gap + textWidth + 12.0f)
             {
                 g.setColour (colour);
-                g.fillPath (icon, icon.getTransformToScaleToFit (juce::Rectangle<float> (iconSize, iconSize).withCentre (bounds.getCentre()), true));
+                g.fillPath (icon, icon.getTransformToScaleToFit (juce::Rectangle<float> (iconSize, iconSize).withCentre (bounds.getCentre().translated (0.0f, -0.5f)), true));
                 return;
             }
 
             const auto left = bounds.getCentreX() - (iconSize + gap + textWidth) * 0.5f;
 
-            const auto iconBox = juce::Rectangle<float> (left, bounds.getCentreY() - iconSize * 0.5f, iconSize, iconSize);
+            const auto iconBox = juce::Rectangle<float> (left, bounds.getCentreY() - 0.5f - iconSize * 0.5f, iconSize, iconSize);
             g.setColour (colour);
             g.fillPath (icon, icon.getTransformToScaleToFit (iconBox, true));
 
             g.setFont (font);
-            g.drawText (label, juce::Rectangle<float> (left + iconSize + gap, bounds.getY(), textWidth + 2.0f, bounds.getHeight()),
+            g.drawText (label, juce::Rectangle<float> (left + iconSize + gap, bounds.getY(), textWidth + 2.0f, bounds.getHeight() - 1.0f),
                         juce::Justification::centredLeft, false);
         }
     };
@@ -1068,7 +1066,7 @@ struct Inspector::Impl
 
     void paint (juce::Graphics& g)
     {
-        g.fillAll (theme::panel);
+        skin::panel (g, owner);
         g.setColour (theme::line);
         g.fillRect (compact && onLeft ? owner.getWidth() - 1 : 0, 0, 1, owner.getHeight());
 
@@ -1167,9 +1165,17 @@ struct Inspector::Impl
 
             if (! compact)   // (no room for the words there)
             {
-                g.setColour (theme::textFaint);
-                g.setFont (words);
-                g.drawText (" of the length", r, juce::Justification::centredLeft, true);
+                // The longest wording there is room for: never cut off.
+                for (const auto* wording : { " of the length", " of length" })
+                {
+                    if (juce::GlyphArrangement::getStringWidth (words, wording) <= r.getWidth())
+                    {
+                        g.setColour (theme::textFaint);
+                        g.setFont (words);
+                        g.drawText (wording, r, juce::Justification::centredLeft, false);
+                        break;
+                    }
+                }
             }
         }
 
@@ -1210,10 +1216,7 @@ struct Inspector::Impl
             const auto keyWidth = juce::GlyphArrangement::getStringWidth (keyFont, shortcut.keys) + 12.0f;
             const auto keyBox = juce::Rectangle<float> (row.getX(), row.getCentreY() - 10.0f, keyWidth, 20.0f);
 
-            g.setColour (theme::raised);
-            g.fillRoundedRectangle (keyBox, 4.0f);
-            g.setColour (theme::line);
-            g.drawRoundedRectangle (keyBox.reduced (0.5f), 4.0f, 1.0f);
+            skin::keyCap (g, keyBox);
             g.setColour (theme::text);
             g.setFont (keyFont);
             g.drawText (shortcut.keys, keyBox, juce::Justification::centred, false);

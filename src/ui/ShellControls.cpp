@@ -2,6 +2,7 @@
 
 #include "KeyFocus.h"
 #include "LookAndFeel.h"
+#include "Skin.h"
 
 #include <cmath>
 #include <utility>
@@ -49,12 +50,25 @@ int textWidth (const juce::Font& font, const juce::String& text)
 
 void drawVerticalDivider (juce::Graphics& g, int x, int top, int bottom, juce::Colour colour)
 {
+    // The chassis's own dividers are engraved; one in another colour is a plain line.
+    if (colour == theme::line)
+    {
+        skin::grooveV (g, x, top, bottom);
+        return;
+    }
+
     g.setColour (colour);
     g.fillRect (x, top, 1, bottom - top);
 }
 
 void drawHorizontalDivider (juce::Graphics& g, int y, int left, int right, juce::Colour colour)
 {
+    if (colour == theme::line)
+    {
+        skin::grooveH (g, y, left, right);
+        return;
+    }
+
     g.setColour (colour);
     g.fillRect (left, y, right - left, 1);
 }
@@ -66,7 +80,7 @@ int iconButtonWidth (const juce::String& label, int height)
 
     // Icon, a gap of 6 and the label, with 10 px of padding either side (see IconButton).
     const auto iconSize = height <= 28 ? 16 : 18;
-    return 10 + iconSize + 6 + textWidth (fonts::ui (theme::controlSize, fonts::UiWeight::medium), label) + 12;
+    return 10 + iconSize + 6 + textWidth (theme::keyFont(), theme::keyLegend (label)) + 12;
 }
 
 void drawIcon (juce::Graphics& g, const juce::Path& icon24, juce::Rectangle<float> box, juce::Colour colour)
@@ -368,14 +382,8 @@ void NumberField::setFollowing (bool isFollowing, const juce::String& text)
 
 void NumberField::paint (juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat().reduced (0.5f);
-    const auto active = canEdit();
-
-    g.setColour (active && (hovered || dragging) ? theme::raisedHover : theme::raised);
-    g.fillRoundedRectangle (bounds, theme::controlCorner);
-
-    g.setColour (dragging || editor != nullptr ? theme::accent : theme::line);
-    g.drawRoundedRectangle (bounds, theme::controlCorner, 1.0f);
+    // A recessed read-out, ringed in the ember while it is dragged or typed into.
+    skin::field (g, getLocalBounds().toFloat(), dragging || editor != nullptr, canEdit() && hovered);
 
     if (editor != nullptr)
         return;
@@ -389,14 +397,14 @@ void NumberField::paint (juce::Graphics& g)
 
     g.setFont (font);
     g.setColour (! isEnabled() ? theme::textFaint : following ? theme::textDim : theme::text);
-    g.drawText (text, x, 0, textWidth (font, text), getHeight(), juce::Justification::centredLeft, false);
+    g.drawText (text, x, 0, textWidth (font, text), getHeight() - 1, juce::Justification::centredLeft, false);
 
     if (options.unit.isNotEmpty())
     {
         x += textWidth (font, text) + unitGap;
         g.setFont (unitFont);
         g.setColour (theme::textFaint);
-        g.drawText (options.unit, x, 1, getWidth() - x, getHeight(), juce::Justification::centredLeft, false);
+        g.drawText (options.unit, x, 1, getWidth() - x, getHeight() - 1, juce::Justification::centredLeft, false);
     }
 }
 
@@ -565,7 +573,8 @@ namespace
     juce::Font chipFont (bool on)
     {
         // As a segment's label: semi-bold when chosen.
-        return fonts::ui (theme::controlSize, on ? fonts::UiWeight::semiBold : fonts::UiWeight::medium);
+        juce::ignoreUnused (on);   // a chip that is on is lit, not bolder
+        return theme::keyFont();
     }
 } // namespace
 
@@ -586,41 +595,23 @@ void ToggleChip::paintButton (juce::Graphics& g, bool highlighted, bool down)
     highlighted = highlighted && enabled;
     down = down && enabled;
 
-    // The container of a segmented control, with its one segment chosen or hovered.
-    g.setColour (theme::raised);
-    g.fillRoundedRectangle (outer, theme::controlCorner);
-    g.setColour (theme::line);
-    g.drawRoundedRectangle (outer.reduced (0.5f), theme::controlCorner, 1.0f);
+    // A key of its own: pressed in and lit while on.
+    skin::key (g, outer, { on, highlighted, down, enabled });
 
-    const auto inner = outer.reduced (2.0f);
-    const auto innerCorner = theme::controlCorner - 2.0f;
-
-    if (on)
-    {
-        const auto colour = enabled ? theme::accent : theme::textFaint;
-        g.setColour (colour.withAlpha (down ? 0.32f : highlighted ? 0.28f : 0.22f));
-        g.fillRoundedRectangle (inner, innerCorner);
-        g.setColour (colour.withAlpha (0.75f));
-        g.drawRoundedRectangle (inner.reduced (0.5f), innerCorner, 1.0f);
-    }
-    else if (highlighted || down)
-    {
-        g.setColour (down ? theme::raised.darker (0.25f) : theme::raisedHover);
-        g.fillRoundedRectangle (inner, innerCorner);
-    }
-
-    // Icon and label centred together.
+    // Icon and legend centred together on the key's face.
     const auto font = chipFont (on);
-    const auto labelWidth = textWidth (font, getButtonText());
+    const auto legend = theme::keyLegend (getButtonText());
+    const auto labelWidth = textWidth (font, legend);
     const auto contentWidth = chipIconSize + static_cast<float> (chipIconGap + labelWidth);
     const auto left = std::round ((outer.getWidth() - contentWidth) * 0.5f);
-    const auto colour = ! enabled ? theme::textFaint : on || highlighted ? theme::text : theme::textDim;
+    const auto colour = skin::keyInk ({ on, highlighted, down, enabled });
+    const auto centreY = outer.getCentreY() - 0.5f;
 
-    drawIcon (g, icon, juce::Rectangle<float> (left, outer.getCentreY() - chipIconSize * 0.5f, chipIconSize, chipIconSize), colour);
+    drawIcon (g, icon, juce::Rectangle<float> (left, centreY - chipIconSize * 0.5f, chipIconSize, chipIconSize), colour);
 
     g.setColour (colour);
     g.setFont (font);
-    g.drawText (getButtonText(), juce::roundToInt (left + chipIconSize) + chipIconGap, 0, labelWidth + 2, getHeight(),
+    g.drawText (legend, juce::roundToInt (left + chipIconSize) + chipIconGap, 0, labelWidth + 2, getHeight() - 1,
                 juce::Justification::centredLeft, false);
 }
 
@@ -764,52 +755,35 @@ void ShellButton::setKind (Kind newKind)
 
 int ShellButton::getIdealWidth() const
 {
-    return textWidth (fonts::ui (theme::controlSize, fonts::UiWeight::medium), getButtonText()) + 28;
+    return textWidth (theme::keyFont(), theme::keyLegend (getButtonText())) + 28;
 }
 
 void ShellButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
-    const auto bounds = getLocalBounds().toFloat().reduced (0.5f);
+    const auto bounds = getLocalBounds().toFloat();
     const auto enabled = isEnabled();
+    const skin::KeyState state { false, highlighted, down, enabled };
+    auto textColour = skin::keyInk (state);
 
-    auto fill = theme::raised;
-    auto outline = theme::line;
-    auto textColour = theme::text;
-
-    switch (kind)
+    // The one action that matters is a key of solid ember; a destructive one, of the danger colour.
+    if (enabled && kind == Kind::primary)
     {
-        case Kind::normal:
-            fill = down ? theme::raised.darker (0.25f) : highlighted ? theme::raisedHover : theme::raised;
-            break;
-
-        case Kind::primary:
-            fill = down ? theme::accent.darker (0.2f) : highlighted ? theme::accent.brighter (0.12f) : theme::accent;
-            outline = fill;
-            textColour = juce::Colours::white;
-            break;
-
-        case Kind::danger:
-            fill = down ? theme::danger.darker (0.25f) : highlighted ? theme::danger.brighter (0.1f) : theme::danger.withAlpha (0.88f);
-            outline = fill;
-            textColour = juce::Colours::white;
-            break;
+        skin::colourKey (g, bounds, theme::accent, state);
+        textColour = theme::onAccent;
     }
-
-    if (! enabled)
+    else if (enabled && kind == Kind::danger)
     {
-        fill = theme::raised;
-        outline = theme::line;
-        textColour = theme::textFaint;
+        skin::colourKey (g, bounds, theme::danger, state);
+        textColour = theme::onAccent;
     }
-
-    g.setColour (fill);
-    g.fillRoundedRectangle (bounds, theme::controlCorner);
-    g.setColour (outline);
-    g.drawRoundedRectangle (bounds, theme::controlCorner, 1.0f);
+    else
+    {
+        skin::key (g, bounds, state);
+    }
 
     g.setColour (textColour);
-    g.setFont (fonts::ui (theme::controlSize, fonts::UiWeight::medium));
-    g.drawText (getButtonText(), getLocalBounds(), juce::Justification::centred, false);
+    g.setFont (theme::keyFont());
+    g.drawText (theme::keyLegend (getButtonText()), getLocalBounds().withTrimmedBottom (1), juce::Justification::centred, false);
 }
 
 } // namespace artfreq::ui::shell

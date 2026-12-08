@@ -2,6 +2,7 @@
 
 #include "CanvasAxes.h"
 #include "CanvasView.h"
+#include "Skin.h"
 #include "Theme.h"
 
 #include <cmath>
@@ -428,9 +429,9 @@ struct LiveView::Impl
 
     void paint (juce::Graphics& g)
     {
-        g.fillAll (theme::bg);
-
         const auto a = area();
+
+        skin::screen (g, owner, owner.getLocalBounds(), a);
 
         if (a.isEmpty())
             return;
@@ -457,8 +458,7 @@ struct LiveView::Impl
         axes::drawFrequencyGrid (g, a, scale, juce::Colours::white.withAlpha (0.06f));
         paintSecondsGrid (g, a);
 
-        g.setColour (theme::line);
-        g.drawRect (a.expanded (1.0f), 1.0f);
+        skin::pictureFrame (g, a);
 
         axes::drawFrequencyLabels (g, { 0.0f, a.getY(), a.getX(), a.getHeight() }, a, scale);
         paintSecondsAxis (g, { a.getX(), a.getBottom() + 1.0f, a.getWidth(), static_cast<float> (CanvasView::axisHeight) - 1.0f }, a);

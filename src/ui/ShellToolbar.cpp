@@ -2,6 +2,7 @@
 
 #include "Actions.h"
 #include "ShellHeader.h"
+#include "Skin.h"
 
 namespace artfreq::ui::shell
 {
@@ -94,16 +95,13 @@ void Toolbar::setDrawingToolsEnabled (bool shouldBeEnabled)
 
 void Toolbar::paint (juce::Graphics& g)
 {
-    g.fillAll (theme::panel);
+    skin::panel (g, *this);
     drawHorizontalDivider (g, getHeight() - 1, 0, getWidth());
 
     // The tools share one raised box; the buttons inside are concentric with it.
     const auto group = toolGroup.toFloat();
     const auto corner = theme::controlCorner + static_cast<float> (groupInset);
-    g.setColour (theme::raised.withMultipliedAlpha (toolsEnabled && isEnabled() ? 1.0f : 0.6f));
-    g.fillRoundedRectangle (group, corner);
-    g.setColour (theme::line);
-    g.drawRoundedRectangle (group.reduced (0.5f), corner, 1.0f);
+    skin::well (g, group, corner);
 
     const auto centreY = getHeight() / 2;
     drawVerticalDivider (g, brushDividerX, centreY - 10, centreY + 10);

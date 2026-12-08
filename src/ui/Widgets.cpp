@@ -1,5 +1,7 @@
 #include "Widgets.h"
 
+#include "Skin.h"
+
 #include <cmath>
 #include <vector>
 
@@ -31,14 +33,16 @@ namespace
         return result;
     }
 
-    juce::Font segmentFont (float size, bool selected)
+    /** A segment's legend: capitals, one weight (the chosen segment is lit, not bolder). */
+    juce::Font segmentFont (float size, bool)
     {
-        return fonts::ui (size, selected ? fonts::UiWeight::semiBold : fonts::UiWeight::medium);
+        return theme::keyFont (size);
     }
 
+    /** The width of a legend as it is drawn. */
     float stringWidth (const juce::Font& font, const juce::String& text)
     {
-        return juce::GlyphArrangement::getStringWidth (font, text);
+        return juce::GlyphArrangement::getStringWidth (font, theme::keyLegend (text));
     }
 
     constexpr float minSegmentPadding = 12.0f;   // text to segment edge, both sides together
@@ -197,10 +201,8 @@ void SegmentedControl::paint (juce::Graphics& g)
     const auto enabled = isEnabled();
     const auto outer = getLocalBounds().toFloat();
 
-    g.setColour (theme::raised);
-    g.fillRoundedRectangle (outer, theme::controlCorner);
-    g.setColour (theme::line);
-    g.drawRoundedRectangle (outer.reduced (0.5f), theme::controlCorner, 1.0f);
+    // A recessed well; the chosen option is a raised, lit key in it.
+    skin::well (g, outer);
 
     const auto& labels = getShownLabels();
     const auto rects = segmentRects (labels, outer.reduced (2.0f), getHeight());
@@ -213,38 +215,21 @@ void SegmentedControl::paint (juce::Graphics& g)
         const auto isSelected = index == selected;
         const auto isHovered = enabled && index == hovered && ! isSelected;
         const auto r = rects[i];
+        const auto face = r.withTrimmedBottom (1.0f);   // above the well's lit lower edge
 
         if (isSelected)
         {
-            const auto colour = enabled ? theme::accent : theme::textFaint;
-            g.setColour (colour.withAlpha (0.22f));
-            g.fillRoundedRectangle (r, innerCorner);
-            g.setColour (colour.withAlpha (0.75f));
-            g.drawRoundedRectangle (r.reduced (0.5f), innerCorner, 1.0f);
+            skin::segment (g, face, enabled, innerCorner);
         }
         else if (isHovered)
         {
-            g.setColour (theme::raisedHover);
-            g.fillRoundedRectangle (r, innerCorner);
-        }
-
-        // A short divider between two quiet neighbours.
-        if (i + 1 < rects.size())
-        {
-            const auto next = index + 1;
-            const auto quiet = [&] (int k) { return k != selected && ! (enabled && k == hovered); };
-
-            if (quiet (index) && quiet (next))
-            {
-                g.setColour (theme::line);
-                g.fillRect (juce::Rectangle<float> (std::round (r.getRight()) - 0.5f, r.getY() + r.getHeight() * 0.28f,
-                                                    1.0f, r.getHeight() * 0.44f));
-            }
+            g.setColour (juce::Colours::white.withAlpha (0.06f));
+            g.fillRoundedRectangle (face, innerCorner);
         }
 
         g.setFont (segmentFont (textSize, isSelected));
-        g.setColour (! enabled ? theme::textFaint : isSelected || isHovered ? theme::text : theme::textDim);
-        g.drawText (labels[index], r, juce::Justification::centred, true);
+        g.setColour (! enabled ? theme::textFaint : isSelected ? ember::col::lit : isHovered ? theme::text : ember::col::keyText);
+        g.drawText (theme::keyLegend (labels[index]), face, juce::Justification::centred, true);
     }
 }
 
@@ -487,39 +472,38 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     highlighted = highlighted && enabled;
     down = down && enabled;
 
-    // Background and outline.
-    if (on)
+    // A raised key. A flat one (the header's, a tool in its well) is printed where it is until
+    // it is on: then it is a raised, lit segment.
+    if (! flat)
     {
-        const auto colour = enabled ? onColour : theme::textFaint;
-        g.setColour (colour.withAlpha (down ? 0.28f : highlighted ? 0.22f : 0.16f));
-        g.fillRoundedRectangle (bounds, corner);
-        g.setColour (colour.withAlpha (0.7f));
-        g.drawRoundedRectangle (bounds.reduced (0.5f), corner, 1.0f);
+        skin::key (g, bounds, { on, highlighted, down, enabled }, corner);
     }
-    else if (down || highlighted || ! flat)
+    else if (on)
     {
-        g.setColour (down ? theme::raised.darker (0.3f) : highlighted ? theme::raisedHover : theme::raised);
+        skin::segment (g, bounds.reduced (0.0f, 1.0f), enabled, corner - 1.0f);
+    }
+    else if (down || highlighted)
+    {
+        g.setColour (juce::Colours::white.withAlpha (down ? 0.1f : 0.06f));
         g.fillRoundedRectangle (bounds, corner);
-
-        if (! flat)
-        {
-            g.setColour (theme::line);
-            g.drawRoundedRectangle (bounds.reduced (0.5f), corner, 1.0f);
-        }
     }
 
+    // The key's own colours, unless it was given one of its own to light up in.
     const auto contentColour = ! enabled ? theme::textFaint
-                             : on ? onColour.brighter (0.25f)
-                             : (highlighted || down || ! flat) ? theme::text
-                             : theme::textDim;
+                             : on ? (onColour == theme::accent ? ember::col::lit : onColour)
+                             : (highlighted || down) ? theme::text
+                             : flat ? theme::textDim
+                             : ember::col::keyText;
 
     const auto iconSize = getHeight() <= 28 ? 16 : 18;
-    const auto font = fonts::ui (theme::controlSize, fonts::UiWeight::medium);
+    const auto font = theme::keyFont();
+    const auto legend = theme::keyLegend (label);
+    const auto face = flat ? bounds : bounds.withTrimmedBottom (1.0f);   // a key's shadow takes its last unit
 
     if (label.isEmpty())
     {
         const auto box = juce::Rectangle<float> (static_cast<float> (iconSize), static_cast<float> (iconSize))
-                             .withCentre (bounds.getCentre());
+                             .withCentre (face.getCentre());
         const auto snapped = box.withPosition (std::round (box.getX()), std::round (box.getY()));
         g.setColour (contentColour);
         g.fillPath (icon, juce::AffineTransform::scale (static_cast<float> (iconSize) / 24.0f)
@@ -527,18 +511,18 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
         return;
     }
 
-    // Icon then label, centred together.
-    const auto labelWidth = std::ceil (juce::GlyphArrangement::getStringWidth (font, label));
+    // Icon then legend, centred together.
+    const auto labelWidth = std::ceil (juce::GlyphArrangement::getStringWidth (font, legend));
     const auto total = static_cast<float> (iconSize) + 6.0f + labelWidth;
-    const auto left = std::round ((bounds.getWidth() - total) * 0.5f);
-    const auto iconTop = std::round ((bounds.getHeight() - static_cast<float> (iconSize)) * 0.5f);
+    const auto left = std::round ((face.getWidth() - total) * 0.5f);
+    const auto iconTop = std::round ((face.getHeight() - static_cast<float> (iconSize)) * 0.5f);
 
     g.setColour (contentColour);
     g.fillPath (icon, juce::AffineTransform::scale (static_cast<float> (iconSize) / 24.0f).translated (left, iconTop));
 
     g.setFont (font);
-    g.drawText (label, juce::Rectangle<float> (left + static_cast<float> (iconSize) + 6.0f, 0.0f,
-                                               labelWidth + 2.0f, bounds.getHeight()),
+    g.drawText (legend, juce::Rectangle<float> (left + static_cast<float> (iconSize) + 6.0f, 0.0f,
+                                                labelWidth + 2.0f, face.getHeight()),
                 juce::Justification::centredLeft, false);
 }
 

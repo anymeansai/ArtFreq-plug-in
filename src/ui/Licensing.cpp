@@ -2,6 +2,7 @@
 
 #include "Emblem.h"
 #include "KeyFocus.h"
+#include "Skin.h"
 #include "license/LicenseKey.h"
 
 #include <cmath>
@@ -729,10 +730,7 @@ void ActivationScreen::paint (juce::Graphics& g)
     shape.addRoundedRectangle (bounds, theme::panelCorner);
     juce::DropShadow (juce::Colours::black.withAlpha (0.6f), 30, { 0, 12 }).drawForPath (g, shape);
 
-    g.setColour (theme::panel);
-    g.fillPath (shape);
-    g.setColour (theme::line.brighter (0.25f));
-    g.drawRoundedRectangle (bounds.reduced (0.5f), theme::panelCorner, 1.0f);
+    skin::card (g, bounds, theme::panelCorner);
 
     drawEmblem (g, emblemArea.toFloat());
 
@@ -771,9 +769,9 @@ void ActivationScreen::paintOverChildren (juce::Graphics& g)
     if (isBusy())
     {
         const auto button = activateButton.getBounds().toFloat();
-        const auto textW = static_cast<float> (shell::textWidth (fonts::ui (theme::controlSize, fonts::UiWeight::medium), activateButton.getButtonText()));
+        const auto textW = static_cast<float> (shell::textWidth (theme::keyFont(), theme::keyLegend (activateButton.getButtonText())));
         const auto spinner = juce::Rectangle<float> (16.0f, 16.0f).withCentre ({ button.getCentreX() - textW * 0.5f - 16.0f, button.getCentreY() });
-        drawSpinner (g, spinner, spinnerPhase, juce::Colours::white);
+        drawSpinner (g, spinner, spinnerPhase, theme::onAccent);
     }
 }
 

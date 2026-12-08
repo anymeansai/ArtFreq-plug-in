@@ -3,6 +3,7 @@
 #include "Actions.h"
 #include "CanvasAxes.h"
 #include "CanvasView.h"
+#include "Skin.h"
 #include "EditorState.h"
 #include "EffectShell.h"
 #include "Inspector.h"
@@ -326,15 +327,13 @@ namespace
         //==============================================================================
         void paint (juce::Graphics& g) override
         {
-            g.fillAll (theme::bg);
+            ui::skin::panel (g, *this);
 
             if (compact)
                 return;
 
             // The inspector's column, with its divider (the inspector fills the rest).
             const auto main = getMainArea();
-            g.setColour (theme::panel);
-            g.fillRect (main.withLeft (layout::inspectorLeft));
             ui::shell::drawVerticalDivider (g, layout::inspectorLeft, main.getY(), main.getBottom());
         }
 
