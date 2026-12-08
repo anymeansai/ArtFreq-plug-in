@@ -234,8 +234,18 @@ jobs:
           test -x "$tests"
           if arch -x86_64 /usr/bin/true 2> /dev/null; then
             # A crash (signal) prints macOS's crash report for the tests, so its stack is in the log.
+            # Under Rosetta the tests have failed at random a few times (a crash, timings, a float
+            # compare) on the same build that passes natively and on Intel: a failed run is run
+            # once more, and only a second failure fails the build (the first is kept as a warning).
             status=0
             arch -x86_64 "$tests" || status=$?
+            if [ "$status" -ne 0 ]; then
+              echo "::warning::The tests failed under Rosetta (exit $status); running them once more."
+              first="$status"
+              status=0
+              arch -x86_64 "$tests" || status=$?
+              [ "$status" -eq 0 ] || [ "$first" -le 128 ] || status="$first"
+            fi
             if [ "$status" -gt 128 ]; then
               sleep 5
               report=$(ls -t ~/Library/Logs/DiagnosticReports/ArtFreqTests* /Library/Logs/DiagnosticReports/ArtFreqTests* 2> /dev/null | head -1)
