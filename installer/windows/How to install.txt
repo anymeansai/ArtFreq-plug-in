@@ -34,7 +34,8 @@ This zip is the manual way: you copy two folders by hand.
 
 5. Open the plug-in's window and activate it with the key from your purchase
    email: paste it and click Activate. This is needed once per computer (a
-   key works on two); an ArtFreq Pro key activates both plug-ins.
+   key works on one computer at a time); an ArtFreq Pro key activates both
+   plug-ins.
 
 To remove them, delete the two folders from the VST3 folder again.
 

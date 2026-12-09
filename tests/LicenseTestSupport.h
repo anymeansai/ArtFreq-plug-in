@@ -110,7 +110,7 @@ inline const Reply deactivateLimitReached { 403, "{\"ok\":false,\"code\":\"deact
 inline const Reply deactivateNotJson { 400, "{\"ok\":false,\"code\":\"bad_request\",\"error\":\"Body must be JSON\"}" };
 
 // Not from the Worker: what Cloudflare (or a network in between) answers when the Worker can't.
-inline const Reply cloudflare502 { 502, "<!DOCTYPE html>\n<html><head><title>anymeans-store.selfiat-marketing.workers.dev | 502: Bad gateway</title></head><body><h1>Bad gateway</h1><p>Error code 502</p></body></html>\n" };
+inline const Reply cloudflare502 { 502, "<!DOCTYPE html>\n<html><head><title>store.anymeansaudio.com | 502: Bad gateway</title></head><body><h1>Bad gateway</h1><p>Error code 502</p></body></html>\n" };
 inline const Reply cloudflare500 { 500, "error code: 1101" };
 inline const Reply rateLimited { 429, "error code: 1015" };
 inline const Reply proxyForbidden { 403, "<html><body>Access to this site is blocked by your network.</body></html>" };

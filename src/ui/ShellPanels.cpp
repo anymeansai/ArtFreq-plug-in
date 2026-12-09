@@ -722,11 +722,11 @@ namespace
 
         if (effect)
             return { "Your ArtFreq Pro key",
-                     "(purchase email) activates ArtFreq FX and ArtFreq on two computers; deactivate in Settings to "
-                     "move. Offline once activated. Help: " + support };
+                     "(purchase email) activates ArtFreq FX and ArtFreq on one computer at a time; deactivate in "
+                     "Settings to move. Offline once activated. Help: " + support };
 
         return { "Your key is in your purchase email.",
-                 "Enter it once per computer; an ArtFreq Pro key activates ArtFreq FX too. Two computers per key: to "
+                 "Enter it once per computer; an ArtFreq Pro key activates ArtFreq FX too. One computer per key: to "
                  "move to a new one, deactivate in Settings (Licence) on the old one first. Once activated, ArtFreq "
                  "works offline. Help: " + support };
     }

@@ -654,7 +654,7 @@ juce::String ActivationScreen::getInfoText() const
         return "Deactivating didn't finish, so this computer is locked. To free your key, deactivate in Settings; "
                "to use " + name + " here, activate again.";
 
-    return "Once activated, " + name + " works offline. A key activates two computers.";
+    return "Once activated, " + name + " works offline. A key activates one computer at a time.";
 }
 
 void ActivationScreen::resized()

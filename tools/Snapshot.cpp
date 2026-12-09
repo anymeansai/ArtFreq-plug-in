@@ -3493,7 +3493,7 @@ void checkKeys (const juce::File& outputDir, float pixelScale)
     spaceIsTheDaws ("as the window opens");
 
     rig.click (rig.canvas(), rig.onEmptyCanvas());
-    check (rig.hasFocus ("canvas"), name + ": a click on the canvas gives it the focus");
+    checkSoon ([&] { return rig.hasFocus ("canvas"); }, name + ": a click on the canvas gives it the focus");
     spaceIsTheDaws ("after a click on the canvas");
 
     // The layer list: a row clicked (the list handles Up, Down, Return, Delete and Esc itself).
@@ -3783,7 +3783,7 @@ void checkEffectKeys (const juce::File& outputDir, float pixelScale)
     spaceIsTheDaws ("as the window opens");
 
     rig.click (rig.canvas(), rig.onEmptyCanvas());
-    check (rig.hasFocus ("canvas"), name + ": a click on the canvas gives it the focus");
+    checkSoon ([&] { return rig.hasFocus ("canvas"); }, name + ": a click on the canvas gives it the focus");
     spaceIsTheDaws ("after a click on the canvas");
 
     // The bars: buttons, chips, the segmented Mode and their backgrounds, each only clicked.

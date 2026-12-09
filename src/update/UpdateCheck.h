@@ -23,7 +23,7 @@ namespace anymeans::update
 // Constants
 
 /** The store's version endpoint: GET ?product=<product ID> answers with the newest release. */
-inline constexpr const char* VERSION_ENDPOINT = "https://anymeans-store.selfiat-marketing.workers.dev/api/version";
+inline constexpr const char* VERSION_ENDPOINT = "https://store.anymeansaudio.com/api/version";
 
 /** How long one request may take before it is given up (silently). */
 inline constexpr int REQUEST_TIMEOUT_MS = 5000;
@@ -95,7 +95,7 @@ enum class Platform { mac, windows, linux };
 Platform currentPlatform() noexcept;
 
 /** What Download opens: the platform's download (downloadUrlMac on macOS, downloadUrl elsewhere),
-    else the notes page; only an http(s) URL. Empty: Download is not offered. */
+    only an http(s) URL. Empty (none for this platform): Download is not offered. */
 juce::String downloadUrlFor (const Release& release, Platform platform);
 
 /** The notice's words: the server's message, else "<product> <version> is available", the product

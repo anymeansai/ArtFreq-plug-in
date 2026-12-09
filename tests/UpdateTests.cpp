@@ -12,6 +12,7 @@
 
 #include <juce_data_structures/juce_data_structures.h>
 
+#include <iostream>
 #include <iterator>
 
 using namespace anymeans::update;
@@ -190,7 +191,7 @@ ARTFREQ_TEST (updateTheServersAnswerIsRead)
 
     CHECK (isWebUrl ("https://anymeansaudio.com/artfreq") && isWebUrl ("http://anymeansaudio.com") && isWebUrl ("HTTPS://AnyMeansAudio.com/x?y=1"));
 
-    // What Download opens: the platform's download, else the product's page, else nothing.
+    // What Download opens: the platform's download, else nothing (no Download button).
     {
         const auto release = *parseReply (exampleReply);
         CHECK (downloadUrlFor (release, Platform::mac) == release.downloadUrlMac);
@@ -199,12 +200,12 @@ ARTFREQ_TEST (updateTheServersAnswerIsRead)
 
         auto noMac = release;
         noMac.downloadUrlMac.clear();
-        CHECK (downloadUrlFor (noMac, Platform::mac) == release.notesUrl);
+        CHECK (downloadUrlFor (noMac, Platform::mac).isEmpty());
         CHECK (downloadUrlFor (noMac, Platform::windows) == release.downloadUrl);
 
         auto notesOnly = noMac;
         notesOnly.downloadUrl.clear();
-        CHECK (downloadUrlFor (notesOnly, Platform::windows) == release.notesUrl);
+        CHECK (downloadUrlFor (notesOnly, Platform::windows).isEmpty());
 
         auto nothing = notesOnly;
         nothing.notesUrl = "javascript:alert(1)";   // (as if from a hand-edited settings file)
@@ -520,4 +521,33 @@ ARTFREQ_TEST (updateCheckerStopsItsRequestWhenItGoes)
     CHECK_MSG (took < 1000.0, "the checker went in " + juce::String (took, 0) + " ms");
     CHECK (testwait::pumpPosted());
     CHECK (! updates.settings().read (productArtFreq).lastRelease.has_value());
+}
+
+ARTFREQ_TEST (updateReadsTheLiveStoreReply)
+{
+    // The store's real answer, fetched by the release build (never by the tests themselves) into
+    // the file ARTFREQ_LIVE_VERSION_REPLY names: the plug-in must read it as an answer, with a
+    // version it can compare and only web links. Without the variable there is nothing to read.
+    const auto path = juce::SystemStats::getEnvironmentVariable ("ARTFREQ_LIVE_VERSION_REPLY", {});
+
+    if (path.isEmpty())
+    {
+        std::cout << "    (not run here: the release build sets ARTFREQ_LIVE_VERSION_REPLY to the store's answer)" << std::endl;
+        return;
+    }
+
+    const auto body = juce::File (path).loadFileAsString();
+    std::cout << "    store answer: " << body.substring (0, 400) << std::endl;
+    const auto release = parseReply (body);
+    CHECK (release.has_value());
+
+    if (! release.has_value())
+        return;
+
+    // Nothing released yet is an answer too; otherwise the version must compare.
+    if (release->version.isNotEmpty())
+        CHECK (parseVersion (release->version).has_value());
+
+    for (const auto* url : { &release->downloadUrl, &release->downloadUrlMac, &release->notesUrl })
+        CHECK (url->isEmpty() || isWebUrl (*url));
 }

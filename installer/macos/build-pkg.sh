@@ -159,7 +159,14 @@ pkgbuild --nopayload --scripts "$WORK/scripts" \
 
 # ---- the product archive ------------------------------------------------------------------
 cp "$HERE/resources/welcome.html" "$HERE/resources/conclusion.html" "$WORK/resources/"
-cp "$REPO/LICENSE" "$WORK/resources/license.txt"
+# The licence page: AnyMeans Audio's End User Licence Agreement, then its privacy policy
+# (installer/legal, UTF-8 with a byte order mark, which the Installer needs for the dashes).
+/usr/bin/python3 - "$REPO/installer/legal/EULA.txt" "$REPO/installer/legal/PRIVACY.txt" "$WORK/resources/license.txt" <<'PY'
+import sys
+eula, privacy, out = sys.argv[1:4]
+read = lambda p: open(p, encoding="utf-8-sig").read().strip()
+open(out, "w", encoding="utf-8-sig").write(read(eula) + "\n\n\n" + read(privacy) + "\n")
+PY
 sed "s/@VERSION@/$VERSION/g" "$HERE/distribution.xml" > "$WORK/distribution.xml"
 
 PKG="$OUT_DIR/ArtFreq-$VERSION-macOS.pkg"

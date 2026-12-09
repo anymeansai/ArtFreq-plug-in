@@ -20,7 +20,7 @@ namespace anymeans::license
     every plug-in that ships, so it must keep answering at this address for as long as those
     plug-ins are in use.
 */
-inline constexpr const char* SERVER_BASE_URL = "https://anymeans-store.selfiat-marketing.workers.dev";
+inline constexpr const char* SERVER_BASE_URL = "https://store.anymeansaudio.com";
 
 /** The Ed25519 public key (the raw 32 bytes, in hex) of the key pair the server signs licences with.
     Its private half lives only in the server's settings (LICENSE_SIGNING_KEY). A plug-in is

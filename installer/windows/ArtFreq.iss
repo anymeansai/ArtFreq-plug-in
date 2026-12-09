@@ -49,11 +49,11 @@ AppId={{8D861029-3188-4297-B978-7DA3D9DD561A}
 AppName=ArtFreq
 AppVersion={#AppVersion}
 AppVerName=ArtFreq {#AppVersion}
-AppPublisher=AnyMeans
+AppPublisher=AnyMeans Audio
 AppPublisherURL=https://anymeansaudio.com
 AppSupportURL=mailto:support@anymeansaudio.com
 AppContact=support@anymeansaudio.com
-AppCopyright=Copyright (c) 2026 AnyMeans
+AppCopyright=Copyright (c) 2026 AnyMeans Audio
 VersionInfoVersion={#AppVersion}
 VersionInfoCompany=AnyMeans
 VersionInfoDescription=ArtFreq installer
@@ -81,7 +81,9 @@ CloseApplications=yes
 CloseApplicationsFilter=*.exe,*.dll,*.chm,*.vst3
 RestartApplications=no
 
-LicenseFile=..\..\LICENSE
+LicenseFile=..\legal\EULA.txt
+; The privacy policy, on its own page before the components are chosen.
+InfoBeforeFile=..\legal\PRIVACY.txt
 WizardStyle=modern
 ; Several sizes of each picture (made by make-images.py): Setup picks the one nearest the size
 ; its window needs on this screen.
@@ -119,6 +121,9 @@ Type: filesandordirs; Name: "{commoncf64}\VST3\FreqArt FX.vst3"; Components: art
 ; Contents\Resources\moduleinfo.json. Copied whole, always (no version comparison).
 Source: "{#ArtFreqBundle}\*"; DestDir: "{commoncf64}\VST3\ArtFreq.vst3"; Components: artfreq; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#ArtFreqFXBundle}\*"; DestDir: "{commoncf64}\VST3\ArtFreq FX.vst3"; Components: artfreqfx; Flags: ignoreversion recursesubdirs createallsubdirs
+; The licence agreement and the privacy policy, beside the uninstaller.
+Source: "..\legal\EULA.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\legal\PRIVACY.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [UninstallDelete]
 ; The uninstaller removes what it installed; these make sure nothing of the two bundles stays in
@@ -130,33 +135,13 @@ Type: filesandordirs; Name: "{commoncf64}\VST3\ArtFreq FX.vst3"; Components: art
 
 [Messages]
 WelcomeLabel1=Welcome to ArtFreq
-WelcomeLabel2=ArtFreq by AnyMeans turns words, pictures and brush strokes into sound. Look at that sound in a spectrogram (an analyser such as MiniMeters) and you see your drawing.%n%nThis installs two plug-ins from the same code, for 64-bit VST3 hosts such as Ableton Live, FL Studio, Reaper, Cubase, Studio One and Bitwig:%n%n- ArtFreq, an instrument for MIDI tracks: it plays the drawing.%n- ArtFreq FX, an audio effect for audio tracks, buses and the master: it carves the drawing into your song.%n%nClose your DAW before you continue.
+WelcomeLabel2=ArtFreq by AnyMeans Audio turns words, pictures and brush strokes into sound. Look at that sound in a spectrogram (an analyser such as MiniMeters) and you see your drawing.%n%nThis installs two plug-ins from the same code, for 64-bit VST3 hosts such as Ableton Live, FL Studio, Reaper, Cubase, Studio One and Bitwig:%n%n- ArtFreq, an instrument for MIDI tracks: it plays the drawing.%n- ArtFreq FX, an audio effect for audio tracks, buses and the master: it carves the drawing into your song.%n%nClose your DAW before you continue.
 SelectComponentsDesc=Which plug-ins should be installed?
 SelectComponentsLabel2=Both are installed by default; clear one to leave it out. They go into C:\Program Files\Common Files\VST3, where VST3 hosts look for plug-ins.
 FinishedHeadingLabel=ArtFreq is installed
 FinishedLabelNoIcons=Open your DAW and rescan plug-ins. ArtFreq is under instruments, ArtFreq FX under audio effects.%n%nAbleton Live: Preferences (Settings in Live 12) > Plug-ins > Use VST3 Plug-In System Folders: On, then Rescan.%n%nThen open the plug-in's window and activate it with the key from your purchase email (once per computer; an ArtFreq Pro key activates both plug-ins).
 
 [Code]
-{ LICENSE is wrapped at 100 columns, wider than the licence page, which would break every line
-  in two. Join each paragraph's lines so the page wraps them to its own width. }
-procedure ReflowLicence;
-var
-  S: String;
-begin
-  S := WizardForm.LicenseMemo.Text;
-  StringChangeEx(S, #13#10, #10, True);
-  StringChangeEx(S, #13, #10, True);
-  StringChangeEx(S, #10#10, #1, True);
-  StringChangeEx(S, #10, ' ', True);
-  StringChangeEx(S, #1, #13#10#13#10, True);
-  WizardForm.LicenseMemo.Text := Trim(S);
-end;
-
-procedure InitializeWizard;
-begin
-  ReflowLicence;
-end;
-
 { Installing nothing is not a choice. }
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin

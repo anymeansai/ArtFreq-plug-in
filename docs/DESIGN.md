@@ -1316,7 +1316,7 @@ sharpest detail; the lows are blurry in every analyser (the canvas shows it); Lo
 below about 2 kHz, Stripes plays separate lines there); raise Density for solid shapes, lower for
 a scan-line look. Shortcuts, with "Space: plays your DAW (a space while you type)". Across the
 foot, under a hairline, **Activate**: where the key is, that an ArtFreq Pro key activates ArtFreq
-FX too, two computers per key and deactivating in Settings before moving, offline once activated,
+FX too, one computer per key and deactivating in Settings before moving, offline once activated,
 the support address. Both panels must fit the window with room around them (a test): for the
 note, the instrument's panel is 1040 px wide (was 920) and both are set a little tighter (2 px
 between lines, was 3; smaller gaps between steps and points).
@@ -1375,7 +1375,7 @@ shared `Licenses.json` and its watch, and every message. The plug-ins only wire 
   FX", where the key is ("Enter the ArtFreq Pro key from your purchase email." in ArtFreq FX), the
   key field, Activate, the message, and "Where's my key? · Buy ArtFreq (Pro)", links to the store
   (`STORE_URL`, in `LicenseConfig.h` beside the support address). Before anything is tried, the
-  message's place says "Once activated, ArtFreq works offline. A key activates two computers."
+  message's place says "Once activated, ArtFreq works offline. A key activates one computer at a time."
   - **The key field** (`KeyTextBox`) shows the key in groups of five as it is typed, whatever is
     typed or pasted (any case, dashes, spaces, a mail program's typographic dashes, the key among
     other words of the email: `formatTypedKey`; a mistyped key among them is kept as typed, so the
@@ -1486,7 +1486,7 @@ window, never a dialog, never a download of their own. `src/update/` (namespace
 `anymeans::update`, like `src/license/` free of anything ArtFreq but what it is given: a product
 ID, a name, a version):
 
-- **The question.** `GET https://anymeans-store.selfiat-marketing.workers.dev/api/version?product=<id>`,
+- **The question.** `GET https://store.anymeansaudio.com/api/version?product=<id>`,
   with ArtFreq's product ID in ArtFreq and ArtFreq Pro's in ArtFreq FX (sold only as part of it).
   Nothing else is sent: no machine ID, key, email or header of ours but `Accept`.
 - **The answer** (`parseReply`): `{"ok": true, "product", "latestVersion", "downloadUrl",
@@ -1502,8 +1502,8 @@ ID, a name, a version):
 - **The words**: the server's `message` if it has one, else "<product> <version> is available",
   the product named as the server names it, else the plug-in's own name ("ArtFreq FX").
 - **Download** opens, with `juce::URL::launchInDefaultBrowser`, `downloadUrlMac` on macOS and
-  `downloadUrl` on Windows (and Linux); if that is missing or not http(s), `notesUrl`; if that is
-  neither, there is no Download key. Only http(s) URLs are ever opened. The notice stays after a
+  `downloadUrl` on Windows (and Linux); if that is missing or not http(s), there is no Download
+  key (the store's spec: the notes page is not a download). Only http(s) URLs are ever opened. The notice stays after a
   Download (the user may come back to it); the x dismisses it.
 
 **When** (`UpdateChecker`, one per editor): `START_DELAY_MS` (1.5 s) after the editor is made

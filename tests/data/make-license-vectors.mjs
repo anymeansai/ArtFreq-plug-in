@@ -80,7 +80,7 @@ const machine = (s) => createHash("sha256").update("AnyMeans|" + s).digest("hex"
 const here = machine("skeptic here"), a1 = machine("skeptic a1"), a2 = machine("skeptic a2");
 
 async function call(path, body, e = env) {
-  const r = await worker.fetch(new Request("https://x.workers.dev" + path, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }), e);
+  const r = await worker.fetch(new Request("https://store.anymeansaudio.com" + path, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }), e);
   return { status: r.status, body: await r.text() };
 }
 const fmt = (k) => k.match(/.{5}/g).join("-");

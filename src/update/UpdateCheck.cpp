@@ -218,10 +218,9 @@ juce::String downloadUrlFor (const Release& release, Platform platform)
 {
     const auto& download = platform == Platform::mac ? release.downloadUrlMac : release.downloadUrl;
 
-    if (isWebUrl (download))
-        return download;
-
-    return isWebUrl (release.notesUrl) ? release.notesUrl : juce::String();
+    // The store's spec: no installer link for this platform, no Download button (the notes page is
+    // not a download).
+    return isWebUrl (download) ? download : juce::String();
 }
 
 juce::String noticeText (const Release& release, const juce::String& pluginName)

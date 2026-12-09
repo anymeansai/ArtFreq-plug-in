@@ -231,6 +231,24 @@ jobs:
 
       # The macOS build is universal but the runner is Apple Silicon, so the tests above ran
       # the arm64 half only. Run them again on the Intel half under Rosetta.
+      # The store's real answer to the update check, read by the plug-in's own code (the test
+      # updateReadsTheLiveStoreReply): one GET per product, sending only the product ID. A store
+      # that does not answer is a warning (the plug-ins then show nothing); an answer the plug-in
+      # cannot read fails the build.
+      - name: Check the store's update answer
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          tests="build/ArtFreqTests_artefacts/Release/ArtFreqTests"
+          for product in prod_Ve87TF5PUEzRgj prod_Ve87k69rq5fkZN; do
+            reply="$RUNNER_TEMP/version-$product.json"
+            if curl -fsS --max-time 10 "https://store.anymeansaudio.com/api/version?product=$product" -o "$reply"; then
+              ARTFREQ_LIVE_VERSION_REPLY="$reply" "$tests" updateReadsTheLiveStoreReply
+            else
+              echo "::warning::The store did not answer the update check for $product."
+            fi
+          done
+
       - name: Tests on the Intel half (Rosetta)
         if: runner.os == 'macOS'
         shell: bash
@@ -804,7 +822,7 @@ jobs:
           value() { sed -n "s/^ *$1  *REG_[A-Z_]*  *//p" <<< "$entry"; }
           [ "$(value DisplayName)" = "ArtFreq" ] || fail "Its DisplayName is not ArtFreq."
           [ "$(value DisplayVersion)" = "$version" ] || fail "Its DisplayVersion is not $version."
-          [ "$(value Publisher)" = "AnyMeans" ] || fail "Its Publisher is not AnyMeans."
+          [ "$(value Publisher)" = "AnyMeans Audio" ] || fail "Its Publisher is not AnyMeans Audio."
           uninstaller=$(cygpath -u "$(value UninstallString | tr -d '"')")
           [ "$uninstaller" = "$app/unins000.exe" ] || fail "The uninstaller is '$uninstaller', not $app/unins000.exe."
           [ -f "$uninstaller" ] || fail "$uninstaller is missing."
@@ -912,13 +930,18 @@ jobs:
           done
 
           cat > notes.md <<EOF
-          ArtFreq $version by AnyMeans, built from commit ${GITHUB_SHA::7}. Turns text, pictures and brush strokes into sound whose spectrogram shows them, as two VST3 plug-ins from the same code: **ArtFreq**, an instrument for MIDI / instrument tracks that plays the drawing, and **ArtFreq FX**, an audio effect for audio tracks, buses and the master that carves the drawing into the song (Carve), keeps only it (Stencil), plays it in a hole carved for it (Carve + Draw) or plays it on top (Draw).
+          ArtFreq $version by AnyMeans Audio, built from commit ${GITHUB_SHA::7}. Turns text, pictures and brush strokes into sound whose spectrogram shows them, as two VST3 plug-ins from the same code: **ArtFreq**, an instrument for MIDI / instrument tracks that plays the drawing, and **ArtFreq FX**, an audio effect for audio tracks, buses and the master that carves the drawing into the song (Carve), keeps only it (Stencil), plays it in a hole carved for it (Carve + Draw) or plays it on top (Draw).
 
           **macOS** (10.15 or later, Apple Silicon and Intel): download \`ArtFreq-$version-macOS.pkg\` and open it. It is signed with AnyMeans' Apple Developer ID and notarised by Apple, so it opens with a double-click. It installs \`ArtFreq.vst3\` and \`ArtFreq FX.vst3\` into \`/Library/Audio/Plug-Ins/VST3\`, and their Audio Units for Logic Pro and GarageBand (\`ArtFreq.component\`, \`ArtFreq FX.component\`) into \`/Library/Audio/Plug-Ins/Components\`. Or by hand: unzip \`ArtFreq-VST3-macOS.zip\` and copy both into \`~/Library/Audio/Plug-Ins/VST3\` (signed and notarised too).
 
           **Windows** (10 or 11, 64-bit): download \`ArtFreq-$version-Windows.exe\` and run it. It is not code-signed, so your browser may warn that it is not commonly downloaded (keep it; in Edge: **...** > **Keep**, then **Show more** > **Keep anyway**), and Windows SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**. It installs \`ArtFreq.vst3\` and \`ArtFreq FX.vst3\` into \`C:\Program Files\Common Files\VST3\` (replacing any earlier ArtFreq, or FreqArt, there) and can be removed again under **Settings > Apps**. Or by hand: right-click \`ArtFreq-VST3-Windows.zip\`, choose **Extract All**, close your DAW and copy both folders into \`C:\Program Files\Common Files\VST3\` (\`How to install.txt\` in the zip says how). **Ableton Live** finds them only with **Use VST3 Plug-In System Folders** on (Preferences > Plug-ins; Settings > Plug-ins in Live 12), then **Rescan**.
 
           Then rescan plug-ins in your DAW: ArtFreq is listed under instruments, ArtFreq FX under audio effects (in Logic Pro: AU Instruments > AnyMeans, and Audio Units > AnyMeans in an audio track's or the output's effect slots). Put ArtFreq on an instrument track, or ArtFreq FX on an audio track or the master, open a spectrogram after it (MiniMeters: Spectrogram, log scale, 20 Hz to 20 kHz) and press play. The first time, the plug-in's window asks for the key from your purchase email (once per computer; an ArtFreq Pro key activates both plug-ins).
+
+          **1.0.1**
+          - The plug-ins reach the AnyMeans store at its own address, store.anymeansaudio.com, for activation, deactivation and the update check.
+          - The update notice shows its Download button only when the store names an installer for your system.
+          - ArtFreq is now proprietary software from AnyMeans Audio: both installers show the End User Licence Agreement and the privacy policy, and install them. A key activates one computer at a time (deactivate in Settings > Licence to move).
 
           **1.0** (the first full release)
           - **Logic Pro and GarageBand ask to save** a project after you change the drawing (the Audio Units now tell the host, as the VST3s always did).
@@ -963,7 +986,7 @@ jobs:
           - **Windows installer**: download the \`.exe\` and run it. It installs both plug-ins (either can be left out) into \`C:\Program Files\Common Files\VST3\`, replaces earlier copies (also the FreqArt ones from before 0.4) and adds an uninstaller under Settings > Apps, which keeps your activation. The zip stays for installing by hand.
 
           **New in 0.5**
-          - **Activation**: the first time, enter the key from your purchase email (internet needed once; offline after that). A key works on 2 computers; Settings > Licence has Deactivate for moving to a new one. Until activated, ArtFreq is silent and ArtFreq FX passes your audio through untouched.
+          - **Activation**: the first time, enter the key from your purchase email (internet needed once; offline after that). A key works on one computer at a time; Settings > Licence has Deactivate for moving to a new one. Until activated, ArtFreq is silent and ArtFreq FX passes your audio through untouched.
           - **Press play and it plays**: the drawing now starts wherever you start the DAW (Start: On play, the default); Repeat no longer has to be on. "At bar" keeps a fixed start bar.
           - **ArtFreq FX** has a small window of its own with only the controls each mode uses; nothing is greyed out.
           - The DAW's play key (Space) works while the plug-in's window has the focus, except while you type in a text box.

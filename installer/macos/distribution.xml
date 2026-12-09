@@ -20,7 +20,7 @@
     </choices-outline>
 
     <choice id="vst3" title="ArtFreq (instrument)" start_selected="true"
-            description="ArtFreq, the instrument by AnyMeans, for MIDI and instrument tracks: it plays the drawing. As a VST3 for Ableton Live, FL Studio, Reaper, Cubase, Studio One, Bitwig and other VST3 hosts, and as an Audio Unit for Logic Pro and GarageBand. Installed in /Library/Audio/Plug-Ins/VST3 and /Library/Audio/Plug-Ins/Components.">
+            description="ArtFreq, the instrument by AnyMeans Audio, for MIDI and instrument tracks: it plays the drawing. As a VST3 for Ableton Live, FL Studio, Reaper, Cubase, Studio One, Bitwig and other VST3 hosts, and as an Audio Unit for Logic Pro and GarageBand. Installed in /Library/Audio/Plug-Ins/VST3 and /Library/Audio/Plug-Ins/Components.">
         <pkg-ref id="com.anymeans.artfreq.vst3"/>
         <pkg-ref id="com.anymeans.artfreq.au"/>
     </choice>
