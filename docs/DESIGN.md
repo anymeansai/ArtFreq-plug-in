@@ -1803,9 +1803,7 @@ development box only (its matrix entry is gone, its steps are kept).
   cannot read the matrix). Pushes, pull requests and manual runs with platform **all** build
   both; a manual run of **macOS** or **Windows** builds that one and never publishes (its
   artifacts stay on the run), which saves macOS minutes (billed ten times) while working on one
-  platform. Only a version tag publishes: a push of `v<version>` (the version in
-  `CMakeLists.txt`; any other `v*` tag fails at once) or a manual run of **all** on it. A push to
-  a branch never publishes, so no work in progress can replace what customers download.
+  platform. A push or a manual run of **all** may publish (see Release).
 - **macOS** (macos-15): universal (arm64 + x86_64); tests natively and under Rosetta; the
   interface snapshots; ad hoc signing again after JUCE writes moduleinfo.json; pluginval at
   strictness 10; the zip; the pkg installer, test-installed over stand-ins for the old FreqArt
@@ -1833,10 +1831,11 @@ development box only (its matrix entry is gone, its steps are kept).
   stand-in `Licenses.json` unchanged. The installer's and uninstaller's logs are printed when a
   step fails.
 - **Release.** Needs every build; checks that every platform's files are present (the macOS
-  pkg, the Windows exe and both zips) and makes a **draft** release `v<version>` with them and
-  its notes, to be checked and published by hand. A release of that tag that is already
-  published is never touched (the run fails: a fix is a new version); a draft from an earlier
-  run of the tag is deleted and made again. The tag is never moved.
+  pkg, the Windows exe and both zips) and publishes release `v<version>` (the version in
+  `CMakeLists.txt`) with them and its notes, if that version has not been published yet. A
+  version already published is never touched (the run ends with a notice: a fix is a new
+  version), so no later push can replace what customers downloaded; a draft of it is deleted
+  and made again.
 - **Platform differences in the code.** Pictures: macOS decodes HEIC, WebP, TIFF and BMP too
   (`ARTFREQ_READS_PICTURES_WITH_MACOS` in Actions.cpp sets the chooser's and the drop's
   filters); Windows and Linux read PNG, JPEG and GIF. Shortcuts read Cmd / Option on a Mac, Ctrl /
