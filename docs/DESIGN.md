@@ -1803,7 +1803,9 @@ development box only (its matrix entry is gone, its steps are kept).
   cannot read the matrix). Pushes, pull requests and manual runs with platform **all** build
   both; a manual run of **macOS** or **Windows** builds that one and never publishes (its
   artifacts stay on the run), which saves macOS minutes (billed ten times) while working on one
-  platform. Only a push to a branch or a manual run of **all** publishes.
+  platform. Only a version tag publishes: a push of `v<version>` (the version in
+  `CMakeLists.txt`; any other `v*` tag fails at once) or a manual run of **all** on it. A push to
+  a branch never publishes, so no work in progress can replace what customers download.
 - **macOS** (macos-15): universal (arm64 + x86_64); tests natively and under Rosetta; the
   interface snapshots; ad hoc signing again after JUCE writes moduleinfo.json; pluginval at
   strictness 10; the zip; the pkg installer, test-installed over stand-ins for the old FreqArt
@@ -1831,13 +1833,15 @@ development box only (its matrix entry is gone, its steps are kept).
   stand-in `Licenses.json` unchanged. The installer's and uninstaller's logs are printed when a
   step fails.
 - **Release.** Needs every build; checks that every platform's files are present (the macOS
-  pkg, the Windows exe and both zips: its clean-up takes off the release whatever this build did
-  not make), uploads them under temporary names, then swaps each in, and updates `v<version>`
-  and its notes.
+  pkg, the Windows exe and both zips) and makes a **draft** release `v<version>` with them and
+  its notes, to be checked and published by hand. A release of that tag that is already
+  published is never touched (the run fails: a fix is a new version); a draft from an earlier
+  run of the tag is deleted and made again. The tag is never moved.
 - **Platform differences in the code.** Pictures: macOS decodes HEIC, WebP, TIFF and BMP too
   (`ARTFREQ_READS_PICTURES_WITH_MACOS` in Actions.cpp sets the chooser's and the drop's
   filters); Windows and Linux read PNG, JPEG and GIF. Shortcuts read Cmd / Option on a Mac, Ctrl /
   Alt elsewhere, and Ctrl+Y also redoes off the Mac. The bounce folder is JUCE's temporary
-  folder (`%TEMP%\ArtFreq` on Windows); the WAV chip is dragged out with JUCE's external
+  folder (`%TEMP%\ArtFreq` on Windows), and a dragged bounce is kept in the Music folder's
+  `ArtFreq\Bounces`; the WAV chip is dragged out with JUCE's external
   file drag (OLE on Windows, on a thread of its own). JUCE's FFT is vDSP on the Mac and JUCE's
   portable one on Windows and Linux, so ArtFreq FX costs more there (see Carving).

@@ -65,8 +65,22 @@ namespace
         {
             const auto target = folder.getChildFile ((number == 1 ? stem : stem + " " + juce::String (number)) + extension);
 
-            if (! target.exists())
-                return file.moveFileTo (target) ? target : juce::File();   // copies across volumes
+            if (target.exists())
+                continue;
+
+            if (file.moveFileTo (target))
+                return target;
+
+            // Not movable (another volume, say): a copy is handed out instead, and the file in
+            // the temporary folder goes (or is swept a day later, if it cannot be deleted now).
+            if (file.copyFileTo (target))
+            {
+                file.deleteFile();
+                return target;
+            }
+
+            target.deleteFile();
+            return {};
         }
 
         return {};
