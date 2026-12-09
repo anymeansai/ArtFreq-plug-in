@@ -642,7 +642,7 @@ namespace
                                                 "freeze starts it where the render starts: to keep it at a bar, "
                                                 "choose \"from bar\" under Trigger first." } },
             { "7", { "Bounce to WAV.", "Export renders one pass, and a new file after each change. Drag it into "
-                                       "your DAW, or save it." } },
+                                       "your DAW (it is kept in Music > ArtFreq > Bounces), or save it." } },
         };
         return steps;
     }

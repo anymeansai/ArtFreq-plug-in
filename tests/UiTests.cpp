@@ -359,6 +359,68 @@ ARTFREQ_TEST (uiOldBouncesAreSweptAway)
     other.deleteFile();
 }
 
+ARTFREQ_TEST (uiDraggedBouncesAreKept)
+{
+    // A DAW such as Ableton Live or FL Studio plays a dropped file from where it lies: a bounce
+    // dragged out is moved to the kept folder, which the sweep never touches, and the project's
+    // clip never goes missing.
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto keptFolder = ui::shell::ExportPanel::getKeptBounceFolder();
+    const auto tempFolder = ui::shell::ExportPanel::getBounceFolder();
+
+    auto processor = makeProcessor();
+    auto editor = makeEditor (*processor);
+    auto* exporter = find<ui::shell::ExportPanel> (*editor, "export");
+    CHECK (exporter != nullptr);
+
+    if (exporter == nullptr)
+        return;
+
+    exporter->startBounce();
+    CHECK (exporter->waitForBounce (60000) && exporter->hasCurrentFile());
+    const auto rendered = exporter->getBounceFile();
+    CHECK (rendered.getParentDirectory() == tempFolder);
+
+    // An earlier day's bounce has the same name (the names hold the time of day only): the
+    // dragged one gets a name of its own, and the earlier one is left alone.
+    keptFolder.createDirectory();
+    const auto earlier = keptFolder.getChildFile (rendered.getFileName());
+    earlier.replaceWithText ("an earlier day's bounce");
+
+    const auto dragged = exporter->handOutForDrag();
+    CHECK (dragged.existsAsFile() && dragged.getParentDirectory() == keptFolder);
+    CHECK (dragged != earlier && earlier.loadFileAsString() == "an earlier day's bounce");
+    CHECK (! rendered.exists());   // moved, not copied
+    CHECK (exporter->getBounceFile() == dragged && exporter->hasCurrentFile());
+    CHECK (exporter->getChipText() == dragged.getFileName());
+    CHECK (exporter->handOutForDrag() == dragged);   // dragged again: the same file
+
+    // A bounce rendered but never dragged out, left behind two days ago (by a crash, say).
+    const auto stale = tempFolder.getChildFile ("ArtFreq-uiTestNeverDragged.wav");
+    stale.replaceWithText ("x");
+
+    const auto twoDaysAgo = juce::Time::getCurrentTime() - juce::RelativeTime::days (2.0);
+    stale.setLastModificationTime (twoDaysAgo);
+    dragged.setLastModificationTime (twoDaysAgo);
+
+    // A new bounce after an edit does not take the dragged file away, nor does closing the
+    // window, nor the sweep when the next window opens.
+    setParameter (*processor, params::id::density, 200.0f);
+    processor->rebuildPlanIfNeeded();
+    exporter->startBounce();
+    CHECK (exporter->waitForBounce (60000) && exporter->hasCurrentFile());
+    CHECK (exporter->getBounceFile() != dragged && exporter->getBounceFile().getParentDirectory() == tempFolder);
+    editor.reset();
+
+    auto nextEditor = makeEditor (*processor);
+    CHECK (dragged.existsAsFile() && earlier.existsAsFile());
+    CHECK (! stale.exists());
+
+    nextEditor.reset();
+    dragged.deleteFile();
+    earlier.deleteFile();
+}
+
 ARTFREQ_TEST (uiClosingDuringABounceDoesNotWaitForIt)
 {
     const juce::ScopedJuceInitialiser_GUI gui;

@@ -36,6 +36,16 @@ public:
         or another, ever replaces a file that was handed out. */
     static juce::File getBounceFolder();
 
+    /** Where a bounce goes when it is dragged out: <Music>/ArtFreq/Bounces (~/Music on a Mac, the
+        Music folder on Windows). A DAW such as Ableton Live or FL Studio plays a dropped file from
+        where it lies, so a dragged bounce must outlive the temporary folder, which is swept (and
+        on macOS also cleared by the system). Nothing here is ever deleted by ArtFreq. */
+    static juce::File getKeptBounceFolder();
+
+    /** For test code and tools only: where dragged bounces are kept instead (an empty File goes
+        back to the real folder). Shipping plug-ins never call it. */
+    static void setKeptBounceFolderForTesting (const juce::File& folder);
+
     /** The newest finished bounce (none before the first). It may be of an older drawing:
         getFileToHandOut() says whether it is current. */
     juce::File getBounceFile() const;
@@ -43,6 +53,12 @@ public:
     /** The file the chip hands out: the bounce if it is of what is drawn right now (checked
         first, so an edit a moment ago counts), else none. */
     juce::File getFileToHandOut();
+
+    /** What a drag of the chip hands out: the file getFileToHandOut() gives, moved first into
+        getKeptBounceFolder() (under a name of its own there), so it stays where the DAW finds it.
+        From then on the panel never deletes it. Dragged again, the same file. If it cannot be
+        moved, the file stays in the temporary folder and is handed out from there. */
+    juce::File handOutForDrag();
 
     /** "Bounce WAV": renders the current drawing to a new file in the background, and from now
         on (until the panel goes) renders again by itself after every change. */
@@ -129,8 +145,8 @@ private:
     std::vector<std::unique_ptr<Job>> stopping;     // renders told to stop, until their threads end
 
     // The newest finished file, what it was rendered from, and whether it was dragged out (a
-    // DAW may then be reading it where it is, so it is never deleted from here: the clean-up
-    // when an editor opens removes it after a day).
+    // DAW may then be reading it where it is, so it is never deleted from here: it was moved
+    // into the kept folder, which nothing sweeps).
     juce::File bounceFile;
     Take bounceTake;
     bool bounceDraggedOut = false;

@@ -32,8 +32,9 @@ namespace
     // folder and were named FreqArt*.wav; that folder is the system's to clear.)
     constexpr const char* bouncePattern = "ArtFreq*.wav";
 
-    /** Bounces are kept for dragging (a DAW may read one where it is) and a crash can leave one
-        behind, so the folder is swept when an editor opens: anything a day old goes. */
+    /** A crash can leave a bounce behind in the temporary folder, so it is swept when an editor
+        opens: anything a day old goes. Only files that were never handed out live there (a dragged
+        bounce is moved to the kept folder first), so a file a DAW plays is never swept. */
     void removeStaleBounces()
     {
         const auto cutoff = juce::Time::getCurrentTime() - juce::RelativeTime::days (1.0);
@@ -41,6 +42,34 @@ namespace
         for (const auto& file : ExportPanel::getBounceFolder().findChildFiles (juce::File::findFiles, false, bouncePattern))
             if (file.getLastModificationTime() < cutoff)
                 file.deleteFile();
+    }
+
+    juce::File& keptFolderForTesting()
+    {
+        static juce::File folder;
+        return folder;
+    }
+
+    /** Moves `file` into `folder` under its own name, or with " 2", " 3"... added if that is taken
+        there (the names hold the time of day, not the date, so an earlier day's bounce may have
+        it). Returns the moved file, or none if it could not be moved (it is then where it was). */
+    juce::File moveIntoFolder (const juce::File& file, const juce::File& folder)
+    {
+        if (folder.createDirectory().failed())
+            return {};
+
+        const auto stem = file.getFileNameWithoutExtension();
+        const auto extension = file.getFileExtension();
+
+        for (int number = 1; number < 1000; ++number)
+        {
+            const auto target = folder.getChildFile ((number == 1 ? stem : stem + " " + juce::String (number)) + extension);
+
+            if (! target.exists())
+                return file.moveFileTo (target) ? target : juce::File();   // copies across volumes
+        }
+
+        return {};
     }
 
     bool isTimeStamp (const juce::String& text)
@@ -158,8 +187,9 @@ public:
         shownReady = ready;
         setTitle (text);   // what a screen reader (and a test) reads
         setMouseCursor (ready ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
-        setTooltip (ready ? "Drag " + text + " into your DAW (or onto the desktop). It follows your changes: "
-                            "edit the drawing and a new file takes its place."
+        setTooltip (ready ? "Drag " + text + " into your DAW (or onto the desktop). A file you drag out is kept in "
+                            "Music > ArtFreq > Bounces. It follows your changes: edit the drawing and a new file "
+                            "takes its place."
                           : owner.look == Look::updating ? "A new file of what is drawn now is on its way"
                                                          : "Draw something to export");
         repaint();
@@ -229,15 +259,15 @@ public:
         if (dragging || ! pressedOnFile || e.getDistanceFromDragStart() < 4)
             return;
 
-        // Asked now, not at the last timer tick: after an edit a moment ago the file is old.
-        const auto file = owner.getFileToHandOut();
+        // Asked now, not at the last timer tick: after an edit a moment ago the file is old. It
+        // is moved to the kept folder first: from now on it may be in use outside (and the drag
+        // itself reads it), so it must stay where the DAW finds it.
+        const auto file = owner.handOutForDrag();
 
         if (! file.existsAsFile())
             return;
 
-        // From now on the file may be in use outside (and the drag itself reads it), so the
-        // panel never deletes it.
-        owner.bounceDraggedOut = true;
+        update();   // its name, if the kept folder had a file of that name already
         dragging = true;
         juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, this,
                                                                    [safe = juce::Component::SafePointer<Chip> (this)]
@@ -313,6 +343,41 @@ ExportPanel::~ExportPanel()
 juce::File ExportPanel::getBounceFolder()
 {
     return juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ArtFreq");
+}
+
+juce::File ExportPanel::getKeptBounceFolder()
+{
+    if (keptFolderForTesting() != juce::File())
+        return keptFolderForTesting();
+
+    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("ArtFreq").getChildFile ("Bounces");
+}
+
+void ExportPanel::setKeptBounceFolderForTesting (const juce::File& folder)
+{
+    keptFolderForTesting() = folder;
+}
+
+juce::File ExportPanel::handOutForDrag()
+{
+    const auto file = getFileToHandOut();
+
+    if (! file.existsAsFile())
+        return {};
+
+    if (! bounceDraggedOut)
+    {
+        // Never deleted from here again, whether it moved or not (it may be in use outside).
+        bounceDraggedOut = true;
+
+        if (const auto kept = moveIntoFolder (file, getKeptBounceFolder()); kept.existsAsFile())
+        {
+            bounceFile = kept;
+            return kept;
+        }
+    }
+
+    return file;
 }
 
 juce::File ExportPanel::getBounceFile() const

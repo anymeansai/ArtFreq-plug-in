@@ -2,6 +2,8 @@
 #include "TestFramework.h"
 #include "UpdateTestSupport.h"
 
+#include "ui/ShellExport.h"
+
 #include <juce_events/juce_events.h>
 
 int main (int argc, char* argv[])
@@ -27,7 +29,15 @@ int main (int argc, char* argv[])
     // where they test it, so it is cleared for them while they run.
     const updatetest::ScopedEnvironmentVariable noSwitch (anymeans::update::DISABLE_VARIABLE, "");
 
+    // A bounce dragged out is kept in the Music folder: here, in a folder of the runner's own.
+    const auto keptBounces = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                 .getNonexistentChildFile ("ArtFreqKeptBouncesTest", {}, false);
+    artfreq::ui::shell::ExportPanel::setKeptBounceFolderForTesting (keptBounces);
+
     const auto result = test::runAll (argc, argv);
+
+    artfreq::ui::shell::ExportPanel::setKeptBounceFolderForTesting ({});
+    keptBounces.deleteRecursively();
     updatetest::removeRunnerUpdates();
     licensetest::removeRunnerLicensing();
     return result;

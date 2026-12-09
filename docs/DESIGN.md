@@ -1194,9 +1194,13 @@ while visible.
     (it is not retried by itself until something changes).
   - **Save...** saves the current file; chosen while an update is on its way, it saves the update
     once it is in.
-  - **Clean-up.** A file is deleted when the next one takes over and when the window closes,
-    unless it was dragged out (a DAW may read it where it is); ArtFreq*.wav files a day old are
-    deleted when an editor opens. Closing the window stops running renders (the render checks once
+  - **Clean-up.** Bounces are rendered into `<temp>/ArtFreq`. A file is deleted when the next one
+    takes over and when the window closes, unless it was dragged out. A drag first moves the file
+    to `<Music>/ArtFreq/Bounces` (a new name there if an earlier day's bounce has its name), because
+    Ableton Live, FL Studio and others play a dropped file from where it lies: nothing in that
+    folder is ever deleted by ArtFreq. If the move fails, the file is handed out from the temporary
+    folder. ArtFreq*.wav files a day old in the temporary folder (never handed out, or left by a
+    crash) are deleted when an editor opens. Closing the window stops running renders (the render checks once
     per block) instead of waiting for them.
 
 ### Keys and the keyboard focus
