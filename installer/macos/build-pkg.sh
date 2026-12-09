@@ -1,20 +1,25 @@
 #!/bin/bash
-# Builds the macOS installer package for ArtFreq (by AnyMeans).
+# Builds a macOS installer package for ArtFreq (by AnyMeans), one per product the store sells.
 #
-#   installer/macos/build-pkg.sh <build-dir> <output-dir> [version]
+#   installer/macos/build-pkg.sh <build-dir> <output-dir> [version] [edition]
 #
-# Produces <output-dir>/ArtFreq-<version>-macOS.pkg: a standard Apple installer with a welcome
-# page, the licence, and a conclusion page with the first steps. It installs both plug-ins
-# (ArtFreq, the instrument, and "ArtFreq FX", the effect; each is a choice of its own, both on by
-# default), each in both formats: the VST3 into /Library/Audio/Plug-Ins/VST3 and the Audio Unit
-# (.component, for Logic Pro and GarageBand) into /Library/Audio/Plug-Ins/Components. Then it
-# offers to move the downloaded installer to the Trash. The version defaults to the one in
-# CMakeLists.txt (project(ArtFreq VERSION x.y.z)).
+# <edition> (or ARTFREQ_EDITION; default pro) is what the buyer bought:
+#   artfreq  <output-dir>/ArtFreq-<version>-macOS.pkg, "ArtFreq": the instrument only.
+#   pro      <output-dir>/ArtFreq-Pro-<version>-macOS.pkg, "ArtFreq Pro": the instrument and
+#            "ArtFreq FX", the effect (each a choice of its own, both on by default).
+# Each is a standard Apple installer with a welcome page, the licence (the EULA and the privacy
+# policy), and a conclusion page with the first steps, in the edition's words. Each plug-in goes
+# in both formats: the VST3 into /Library/Audio/Plug-Ins/VST3 and the Audio Unit (.component, for
+# Logic Pro and GarageBand) into /Library/Audio/Plug-Ins/Components. Then it offers to move the
+# downloaded installer to the Trash. Both editions use the same component packages (the same
+# identifiers, com.anymeans.artfreq.vst3/.au and com.anymeans.artfreqfx.vst3/.au), so either one
+# upgrades what the other installed. The version defaults to the one in CMakeLists.txt
+# (project(ArtFreq VERSION x.y.z)); pass "" for it to give an edition only.
 #
-# <build-dir> is a CMake build folder with a Release build of the ArtFreq and ArtFreqFX targets,
-# i.e. one that contains ArtFreq_artefacts/Release/VST3/ArtFreq.vst3, .../AU/ArtFreq.component,
-# ArtFreqFX_artefacts/Release/VST3/ArtFreq FX.vst3 and .../AU/ArtFreq FX.component. macOS only
-# (pkgbuild, productbuild).
+# <build-dir> is a CMake build folder with a Release build of the ArtFreq target (and, for pro,
+# the ArtFreqFX target), i.e. one that contains ArtFreq_artefacts/Release/VST3/ArtFreq.vst3 and
+# .../AU/ArtFreq.component (and ArtFreqFX_artefacts/Release/VST3/ArtFreq FX.vst3 and
+# .../AU/ArtFreq FX.component). macOS only (pkgbuild, productbuild).
 #
 # Signing (the release build sets these; without them the package is unsigned, for local tests):
 #   ARTFREQ_INSTALLER_IDENTITY  e.g. "Developer ID Installer: SELFIAT LLC (2UX2878V62)": productbuild
@@ -25,10 +30,11 @@
 # Notarising is a separate step (installer/macos/notarize.sh), after this script.
 set -euo pipefail
 
-USAGE="usage: build-pkg.sh <build-dir> <output-dir> [version]"
+USAGE="usage: build-pkg.sh <build-dir> <output-dir> [version] [artfreq | pro]"
 BUILD_DIR="${1:?$USAGE}"
 OUT_DIR="${2:?$USAGE}"
 VERSION="${3:-}"
+EDITION="${4:-${ARTFREQ_EDITION:-pro}}"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
@@ -49,11 +55,30 @@ fi
 # Digits and dots only: the version also goes into file names and through sed below.
 [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]] || die "could not determine a version (got '$VERSION')"
 
-# The two plug-ins: bundle name (it has a space in the effect's), CMake target, package id's stem.
-PLUGINS=(
-    "ArtFreq|ArtFreq|com.anymeans.artfreq"
-    "ArtFreq FX|ArtFreqFX|com.anymeans.artfreqfx"
-)
+# The edition: its name (the installer's title), its file and its plug-ins: bundle name (it has
+# a space in the effect's), CMake target, package id's stem.
+case "$EDITION" in
+    artfreq)
+        TITLE="ArtFreq"
+        PKG_NAME="ArtFreq-$VERSION-macOS.pkg"
+        PLUGINS=(
+            "ArtFreq|ArtFreq|com.anymeans.artfreq"
+        )
+        ;;
+    pro)
+        TITLE="ArtFreq Pro"
+        PKG_NAME="ArtFreq-Pro-$VERSION-macOS.pkg"
+        PLUGINS=(
+            "ArtFreq|ArtFreq|com.anymeans.artfreq"
+            "ArtFreq FX|ArtFreqFX|com.anymeans.artfreqfx"
+        )
+        ;;
+    *)
+        die "unknown edition '$EDITION' (artfreq or pro)"
+        ;;
+esac
+if [ "$EDITION" = "pro" ]; then OTHER_EDITION=artfreq; else OTHER_EDITION=pro; fi
+echo "Building the $TITLE installer ($PKG_NAME)"
 
 # The two formats of each: the build's folder, the bundle's extension, the end of the package's
 # id and file name, and where it is installed.
@@ -150,15 +175,30 @@ for entry in "${PLUGINS[@]}"; do
   done
 done
 
-# The last step: no files, only the postinstall script. Copied so its permissions do not depend
-# on how the repository was checked out.
-cp "$HERE/scripts/postinstall" "$WORK/scripts/postinstall"
+# The last step: no files, only the postinstall script, which names the edition in its question.
+# Copied so its permissions do not depend on how the repository was checked out.
+sed "s/^PRODUCT=\"ArtFreq\"\$/PRODUCT=\"$TITLE\"/" "$HERE/scripts/postinstall" > "$WORK/scripts/postinstall"
+grep -qx "PRODUCT=\"$TITLE\"" "$WORK/scripts/postinstall" || die "postinstall has no PRODUCT=\"ArtFreq\" line to name the edition in"
 chmod 755 "$WORK/scripts/postinstall"
 pkgbuild --nopayload --scripts "$WORK/scripts" \
          --identifier "com.anymeans.artfreq.finish" --version "$VERSION" "$WORK/pkgs/finish.pkg"
 
 # ---- the product archive ------------------------------------------------------------------
-cp "$HERE/resources/welcome.html" "$HERE/resources/conclusion.html" "$WORK/resources/"
+# The distribution file and the pages hold both editions' words: the lines between a line with
+# "<!-- pro -->" and one with "<!-- /pro -->" are ArtFreq Pro's only, those between
+# "<!-- artfreq -->" and "<!-- /artfreq -->" ArtFreq's only. This keeps the edition's (without
+# its marker lines) and fills in @TITLE@ and @VERSION@.
+for_edition()
+{
+    sed -e "/<!-- $OTHER_EDITION -->/,/<!-- \/$OTHER_EDITION -->/d" \
+        -e "/<!-- $EDITION -->/d" -e "/<!-- \/$EDITION -->/d" \
+        -e "s/@TITLE@/$TITLE/g" -e "s/@VERSION@/$VERSION/g" "$1" > "$2"
+    if grep -qE "@(TITLE|VERSION)@|<!-- /?(pro|artfreq) -->" "$2"; then
+        die "$(basename "$1"): a placeholder or an edition marker is left (unpaired markers?)"
+    fi
+}
+for_edition "$HERE/resources/welcome.html" "$WORK/resources/welcome.html"
+for_edition "$HERE/resources/conclusion.html" "$WORK/resources/conclusion.html"
 # The licence page: AnyMeans Audio's End User Licence Agreement, then its privacy policy
 # (installer/legal, UTF-8 with a byte order mark, which the Installer needs for the dashes).
 /usr/bin/python3 - "$REPO/installer/legal/EULA.txt" "$REPO/installer/legal/PRIVACY.txt" "$WORK/resources/license.txt" <<'PY'
@@ -167,9 +207,14 @@ eula, privacy, out = sys.argv[1:4]
 read = lambda p: open(p, encoding="utf-8-sig").read().strip()
 open(out, "w", encoding="utf-8-sig").write(read(eula) + "\n\n\n" + read(privacy) + "\n")
 PY
-sed "s/@VERSION@/$VERSION/g" "$HERE/distribution.xml" > "$WORK/distribution.xml"
+for_edition "$HERE/distribution.xml" "$WORK/distribution.xml"
+# Every package the distribution names is one built above, and the reverse: ArtFreq's installer
+# never mentions ArtFreq FX's packages.
+expected=$(cd "$WORK/pkgs" && ls -1 *.pkg | sort)
+named=$(sed -nE 's/.*<pkg-ref id="[^"]+"[^>]*>([^<]+\.pkg)<\/pkg-ref>.*/\1/p' "$WORK/distribution.xml" | sort)
+[ "$named" = "$expected" ] || die "distribution.xml names $(echo $named) but the packages are $(echo $expected)"
 
-PKG="$OUT_DIR/ArtFreq-$VERSION-macOS.pkg"
+PKG="$OUT_DIR/$PKG_NAME"
 rm -f "$PKG"
 sign=()
 if [ -n "${ARTFREQ_INSTALLER_IDENTITY:-}" ]; then

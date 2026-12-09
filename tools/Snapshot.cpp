@@ -174,6 +174,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <optional>
 
 namespace
 {
@@ -4101,7 +4102,9 @@ void checkEffectKeys (const juce::File& outputDir, float pixelScale)
     undo, over none of the header's controls; in ArtFreq FX it is a strip under the top bar and the
     window still holds together (checkEffectLayout); at every window size; and it never covers the
     canvas. Saved as artfreq-update.png and artfreq-fx-update.png. Download opens this platform's
-    URL (in a list here) and the x dismisses it. */
+    URL (in a list here) and the x dismisses it. ArtFreq is activated with an ArtFreq key here, so
+    it asks the store about ArtFreq's product; ArtFreq FX, with the tool's ArtFreq Pro key, about
+    ArtFreq Pro's. */
 void checkUpdates (const juce::File& outputDir, float pixelScale)
 {
     using namespace artfreq;
@@ -4113,6 +4116,15 @@ void checkUpdates (const juce::File& outputDir, float pixelScale)
         const juce::String prefix (effect ? "artfreq-fx-" : "artfreq-");
         const juce::String who (effect ? "ArtFreq FX" : "ArtFreq");
         const juce::String product (effect ? "ArtFreq Pro" : "ArtFreq");
+        const juce::String productId (effect ? updatetest::productPro : updatetest::productArtFreq);
+
+        std::optional<licensetest::ScopedLockedLicensing> artFreqKey;
+
+        if (! effect)
+        {
+            artFreqKey.emplace();
+            check (artFreqKey->activateArtFreq(), who + ": activated with an ArtFreq key");
+        }
 
         const updatetest::ScopedTestUpdates updates;
         updates.fetcher->answer (updatetest::replyFor ("99.1.0", product));
@@ -4210,7 +4222,9 @@ void checkUpdates (const juce::File& outputDir, float pixelScale)
         // The x: gone, and the version remembered.
         notice->dismissButton.onClick();
         checkSoon ([&] { return ! notice->isVisible(); }, who + ": the x dismisses the notice");
-        check (updates.settings().read (effect ? updatetest::productPro : updatetest::productArtFreq).dismissedVersion == "99.1.0",
+        check (updates.fetcher->getUrls() == juce::StringArray { juce::String (anymeans::update::VERSION_ENDPOINT) + "?product=" + productId },
+               who + ": the update check asks about " + product + "'s product only");
+        check (updates.settings().read (productId).dismissedVersion == "99.1.0",
                who + ": the dismissed version is remembered");
 
         if (effect)

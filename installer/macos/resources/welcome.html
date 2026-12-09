@@ -9,11 +9,22 @@ ul{padding-left:18px}
 @media (prefers-color-scheme: dark){body{color:#e8ebf2}.by{color:#8c94a6}}
 </style>
 </head><body>
-<h1>ArtFreq</h1>
+<!-- build-pkg.sh keeps one edition's lines: between the "artfreq" and "/artfreq" markers
+     ArtFreq's, between "pro" and "/pro" ArtFreq Pro's. -->
+<h1>@TITLE@</h1>
 <p class="by">by AnyMeans Audio</p>
+<!-- artfreq -->
 <p>ArtFreq turns words, pictures and brush strokes into sound. Look at that sound in a spectrogram (an analyser that
-shows frequencies scrolling by, such as MiniMeters) and you see your drawing. It comes as two plug-ins from the same
-code, with the same window:</p>
+shows frequencies scrolling by, such as MiniMeters) and you see your drawing. ArtFreq is an instrument for MIDI and
+instrument tracks: it plays the drawing.</p>
+<p>This installs ArtFreq as a VST3 plug-in in /Library/Audio/Plug-Ins/VST3, for Ableton Live, FL Studio, Reaper,
+Cubase, Studio One, Bitwig and other VST3 hosts, and as an Audio Unit in /Library/Audio/Plug-Ins/Components, for
+Logic Pro and GarageBand.</p>
+<!-- /artfreq -->
+<!-- pro -->
+<p>ArtFreq turns words, pictures and brush strokes into sound. Look at that sound in a spectrogram (an analyser that
+shows frequencies scrolling by, such as MiniMeters) and you see your drawing. ArtFreq Pro is two plug-ins from the
+same code, with the same window:</p>
 <ul>
 <li><b>ArtFreq</b>, an instrument for MIDI and instrument tracks: it plays the drawing.</li>
 <li><b>ArtFreq FX</b>, an audio effect for audio tracks, buses and the master: it carves the drawing into your song,
@@ -22,5 +33,6 @@ so it shows even in a full mix (or keeps only the drawing, or plays it on top).<
 <p>This installs both (each can be left out under <b>Customize</b>): as VST3 plug-ins in
 /Library/Audio/Plug-Ins/VST3, for Ableton Live, FL Studio, Reaper, Cubase, Studio One, Bitwig and other VST3 hosts,
 and as Audio Units in /Library/Audio/Plug-Ins/Components, for Logic Pro and GarageBand.</p>
+<!-- /pro -->
 <p>Works on Apple Silicon and Intel Macs with macOS 10.15 or later.</p>
 </body></html>

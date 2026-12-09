@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The ArtFreq installer. build-pkg.sh replaces @VERSION@ and assembles it with productbuild. -->
+<!-- The ArtFreq and ArtFreq Pro installers. build-pkg.sh keeps the edition's lines (those between
+     the "pro" and "/pro" marker lines are ArtFreq Pro's only), fills in the title ("ArtFreq" or
+     "ArtFreq Pro") and the version, and assembles it with productbuild. Both editions use the
+     same package identifiers, so either upgrades what the other installed. -->
 <installer-gui-script minSpecVersion="2">
-    <title>ArtFreq @VERSION@</title>
+    <title>@TITLE@ @VERSION@</title>
     <organization>com.anymeans</organization>
     <!-- hostArchitectures: runs natively on Apple Silicon (no Rosetta prompt) and on Intel. -->
     <options customize="allow" require-scripts="false" rootVolumeOnly="true" hostArchitectures="x86_64,arm64"/>
@@ -10,12 +13,15 @@
     <license file="license.txt" mime-type="text/plain"/>
     <conclusion file="conclusion.html" mime-type="text/html"/>
 
-    <!-- One plug-in, registered twice: hosts offer an instrument only on MIDI tracks and an
-         effect only on audio tracks, so both are installed by default. Each choice installs
-         its plug-in in both formats: the VST3, and the Audio Unit for Logic Pro and GarageBand. -->
+    <!-- ArtFreq: the instrument. ArtFreq Pro: the same plug-in registered twice, as the instrument
+         and as an effect (hosts offer an instrument only on MIDI tracks and an effect only on audio
+         tracks), so both are installed by default. Each choice installs its plug-in in both
+         formats: the VST3, and the Audio Unit for Logic Pro and GarageBand. -->
     <choices-outline>
         <line choice="vst3"/>
+        <!-- pro -->
         <line choice="fx"/>
+        <!-- /pro -->
         <line choice="finish"/>
     </choices-outline>
 
@@ -24,11 +30,13 @@
         <pkg-ref id="com.anymeans.artfreq.vst3"/>
         <pkg-ref id="com.anymeans.artfreq.au"/>
     </choice>
+    <!-- pro -->
     <choice id="fx" title="ArtFreq FX (audio effect)" start_selected="true"
             description="ArtFreq FX, the same plug-in as an audio effect, for audio tracks, buses and the master: it carves the drawing into the song (or plays it on top). As a VST3 and as an Audio Unit (Logic Pro, GarageBand). Installed in /Library/Audio/Plug-Ins/VST3 and /Library/Audio/Plug-Ins/Components.">
         <pkg-ref id="com.anymeans.artfreqfx.vst3"/>
         <pkg-ref id="com.anymeans.artfreqfx.au"/>
     </choice>
+    <!-- /pro -->
     <!-- Hidden, always on: a payload-free package whose postinstall offers to move the
          downloaded installer to the Trash. It is listed last so it runs last. -->
     <choice id="finish" visible="false" start_selected="true" start_enabled="false">
@@ -37,7 +45,9 @@
 
     <pkg-ref id="com.anymeans.artfreq.vst3"   version="@VERSION@" onConclusion="none">ArtFreq-vst3.pkg</pkg-ref>
     <pkg-ref id="com.anymeans.artfreq.au"     version="@VERSION@" onConclusion="none">ArtFreq-au.pkg</pkg-ref>
+    <!-- pro -->
     <pkg-ref id="com.anymeans.artfreqfx.vst3" version="@VERSION@" onConclusion="none">ArtFreqFX-vst3.pkg</pkg-ref>
     <pkg-ref id="com.anymeans.artfreqfx.au"   version="@VERSION@" onConclusion="none">ArtFreqFX-au.pkg</pkg-ref>
+    <!-- /pro -->
     <pkg-ref id="com.anymeans.artfreq.finish" version="@VERSION@" onConclusion="none">finish.pkg</pkg-ref>
 </installer-gui-script>

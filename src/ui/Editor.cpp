@@ -76,12 +76,13 @@ namespace
     // The update notice in ArtFreq's header keeps this far from Canvas | Live and from undo.
     constexpr int updateNoticeGap = 12;
 
-    /** What this plug-in's update check asks the store about: ArtFreq's product, or ArtFreq Pro's
-        for ArtFreq FX (sold only as part of it). */
-    anymeans::update::UpdateChecker::Product updateProduct (bool effect)
+    /** What this plug-in's update check asks the store about: ArtFreq Pro's product for ArtFreq FX
+        (sold only as part of it) and for the instrument activated with an ArtFreq Pro key, else
+        ArtFreq's (ArtFreqProcessor::getUpdateProductId, asked again as each check begins). */
+    anymeans::update::UpdateChecker::Product updateProduct (const ArtFreqProcessor& processor)
     {
-        return { effect ? anymeans::license::PRODUCT_ID_ARTFREQ_PRO : anymeans::license::PRODUCT_ID_ARTFREQ,
-                 effect ? "ArtFreq FX" : "ArtFreq",
+        return { processor.getUpdateProductId(),
+                 processor.isEffect() ? "ArtFreq FX" : "ArtFreq",
                  ARTFREQ_VERSION_STRING };
     }
 
@@ -193,7 +194,7 @@ namespace
               help (compact),
               activation (p),
               updateNotice (compact),
-              updates (updateProduct (compact))
+              updates (updateProduct (p))
         {
             setOpaque (true);
             setWantsKeyboardFocus (true);
@@ -312,6 +313,7 @@ namespace
             updateNotice.onDownload = [this] { updates.openDownload(); };
             updateNotice.onDismiss = [this] { updates.dismiss(); };
             updates.onNoticeChanged = [this] { updateUpdateNotice(); };
+            updates.chooseProductId = [this] { return processor.getUpdateProductId(); };
             settings.onUpdateCheckChosen = [this] (bool on) { updates.setCheckingEnabled (on); };
 
             // Tooltips open inside the interface, so they scale with it. Created last: on top.

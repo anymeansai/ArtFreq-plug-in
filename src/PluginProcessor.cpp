@@ -1089,6 +1089,20 @@ bool ArtFreqProcessor::tellsHostOnceEditsSettle() const noexcept
     return wrapperType == wrapperType_AudioUnit;
 }
 
+juce::String ArtFreqProcessor::getUpdateProductId() const
+{
+    using namespace anymeans::license;
+
+    if (isEffect())
+        return PRODUCT_ID_ARTFREQ_PRO;
+
+    // The activation in use (of several, the most recent): an ArtFreq Pro buyer is pointed at the
+    // ArtFreq Pro installer, which brings ArtFreq FX too.
+    const auto& activation = license->getActivation();
+    return activation.has_value() && activation->productId == PRODUCT_ID_ARTFREQ_PRO ? PRODUCT_ID_ARTFREQ_PRO
+                                                                                    : PRODUCT_ID_ARTFREQ;
+}
+
 void ArtFreqProcessor::setEditorSize (int width, int height)
 {
     const auto oldWidth = editorWidth.exchange (width);

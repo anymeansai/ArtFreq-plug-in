@@ -195,6 +195,13 @@ public:
         included: it reads the licence core's lock-free flag. */
     bool isLicensed() const noexcept { return license->isActivated(); }
 
+    /** The store product the update check asks about (see docs/DESIGN.md, "Update check"), so
+        the notice offers the installer the buyer needs: ArtFreq Pro's for ArtFreq FX (sold only
+        as part of it), and for the instrument when the activation that unlocks it on this
+        computer is an ArtFreq Pro one; ArtFreq's otherwise (an ArtFreq key, or none). Decided
+        each time it is asked, from the licence as it is then. Message thread. */
+    juce::String getUpdateProductId() const;
+
     /** The instrument's fade when it is locked or activated while it plays. */
     static constexpr double licenseFadeSeconds = 0.010;
 

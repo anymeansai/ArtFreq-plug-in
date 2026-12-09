@@ -1486,9 +1486,20 @@ window, never a dialog, never a download of their own. `src/update/` (namespace
 `anymeans::update`, like `src/license/` free of anything ArtFreq but what it is given: a product
 ID, a name, a version):
 
-- **The question.** `GET https://store.anymeansaudio.com/api/version?product=<id>`,
-  with ArtFreq's product ID in ArtFreq and ArtFreq Pro's in ArtFreq FX (sold only as part of it).
-  Nothing else is sent: no machine ID, key, email or header of ours but `Accept`.
+- **The question.** `GET https://store.anymeansaudio.com/api/version?product=<id>`. Nothing
+  else is sent: no machine ID, key, email or header of ours but `Accept`.
+- **Which product** (`ArtFreqProcessor::getUpdateProductId`). Each product has its own
+  installers (see Installers), and the answer's download URLs are the product's, so the product
+  asked about decides which installer Download offers. ArtFreq FX asks about ArtFreq Pro's
+  product (it is sold only as part of it). ArtFreq asks about ArtFreq Pro's when the activation
+  that unlocks it on this computer (`LicenseManager::getActivation()`, of several the most
+  recent) is an ArtFreq Pro one, else about ArtFreq's (an ArtFreq key, or none yet): an ArtFreq
+  Pro buyer is pointed at the ArtFreq Pro installer, which also brings ArtFreq FX. The choice is
+  made as each check begins (`UpdateChecker::chooseProductId`, asked on the message thread), not
+  when the editor is made, so a key entered since counts at the next check. The schedule, what
+  was found and the dismissed version stay per product ID, so changing keys never re-shows a
+  dismissed version, and a product not yet checked today is asked at once; when the product
+  changes, a notice about the other product's version goes.
 - **The answer** (`parseReply`): `{"ok": true, "product", "latestVersion", "downloadUrl",
   "downloadUrlMac", "notesUrl", "message"}`. `ok` must be `true` and `latestVersion` a version
   or `null` (nothing released: no update, but an answer); anything else (not JSON, nested
@@ -1572,7 +1583,11 @@ gets a fetcher that never answers, no settings file and no browser (`ARTFREQ_UPD
 is defined for the plug-in targets only). The test runner and the snapshot tool make the default
 off explicitly (`tests/UpdateTestSupport.h`); `UpdateTests.cpp` and `UpdateUiTests.cpp`, and the
 snapshot tool's `artfreq-update.png` / `artfreq-fx-update.png`, use a fake fetcher, a settings file
-in a temporary folder, their own clock and a list for opened URLs.
+in a temporary folder, their own clock and a list for opened URLs. The product rule is tested
+with the licence tests' fake activations (`ScopedLockedLicensing`): ArtFreq not activated, with
+an ArtFreq key, an ArtFreq Pro key, and both (Pro the newer), ArtFreq FX with each, and ArtFreq
+whose key changes between two windows; the notice tests give each plug-in its buyer's key
+(ArtFreq: an ArtFreq key; ArtFreq FX: an ArtFreq Pro key), as does the snapshot tool.
 
 ## Tests
 
@@ -1753,30 +1768,66 @@ A Windows tester, given the zip: "tried extracting to install the plug in nothin
 happen... No pop up like normal to install the program". So each system has an installer of the
 kind people expect there, and the zip stays for installing by hand.
 
-- **macOS** (`installer/macos/build-pkg.sh`): a product archive (pkgbuild, productbuild) with a
-  welcome page, the licence, one choice per plug-in (both on) and a last page with the first
-  steps. The bundles are non-relocatable and not version-checked, so they always land in
-  `/Library/Audio/Plug-Ins/VST3`; a postinstall script removes the FreqArt bundles and offers to
-  move the installer to the Trash. Not notarised.
+**Two products, two installers.** The store sells ArtFreq (the instrument only,
+`prod_Ve87TF5PUEzRgj`) and ArtFreq Pro (the instrument and ArtFreq FX, `prod_Ve87k69rq5fkZN`),
+so each system has two installers and two zips, one per product, and a buyer downloads the one
+for what they bought: `ArtFreq-<version>-macOS.pkg` / `ArtFreq-<version>-Windows.exe` /
+`ArtFreq-VST3-<system>.zip` hold the instrument, `ArtFreq-Pro-<version>-macOS.pkg` /
+`ArtFreq-Pro-<version>-Windows.exe` / `ArtFreq-Pro-VST3-<system>.zip` both plug-ins. Each pair
+is made from one source (an edition argument to `build-pkg.sh`, `/DPro` to ISCC), and the two
+editions install the same bundles to the same places under the same identities, so either
+upgrades what the other installed: ArtFreq Pro's over ArtFreq's adds ArtFreq FX, ArtFreq's over
+ArtFreq Pro's replaces the instrument and leaves ArtFreq FX. Every installer shows the EULA and
+the privacy policy (`installer/legal`), and every zip holds them.
+
+- **macOS** (`installer/macos/build-pkg.sh <build> <out> [version] [artfreq | pro]`): a product
+  archive (pkgbuild, productbuild) with a welcome page, the licence (EULA, then the privacy
+  policy), one choice per plug-in (ArtFreq's: the instrument; ArtFreq Pro's: both, both on) and
+  a last page with the first steps. The distribution file and the two pages hold both editions'
+  words between marker lines (`<!-- pro -->` ... `<!-- /pro -->`, `<!-- artfreq -->` ...), and
+  the script keeps the edition's and fills in the title ("ArtFreq" / "ArtFreq Pro") and version;
+  it checks that the distribution names exactly the packages it built, so ArtFreq's never
+  mentions ArtFreq FX. The component packages keep their identifiers in both editions
+  (`com.anymeans.artfreq.vst3` / `.au`, `com.anymeans.artfreqfx.vst3` / `.au`), so the
+  Installer treats either edition's as an upgrade of the other's. The bundles are
+  non-relocatable and not version-checked, so they always land in `/Library/Audio/Plug-Ins/VST3`
+  and `/Library/Audio/Plug-Ins/Components`; a postinstall script removes the FreqArt bundles
+  whose replacement is in place, restarts the Audio Unit registrar and offers to move the
+  installer to the Trash (naming the edition: build-pkg.sh writes it into the script's
+  `PRODUCT=` line). Signed with the Developer ID Installer certificate, notarised and stapled in
+  CI.
 - **Windows** (`installer/windows/ArtFreq.iss`, Inno Setup 6.3 or later; ISCC gets the version
-  as `/DAppVersion`, which CI reads from CMakeLists.txt): 64-bit only (`x64compatible`: x64
-  Windows, and Windows 11 on Arm, whose x64 hosts load x64 plug-ins), Windows 10 or later, run
-  as administrator. Its pages: welcome (in the macOS welcome's words), the licence (LICENSE, its
-  100-column lines joined into paragraphs when the page opens, so the page wraps them), the
-  plug-ins (two components, both in the default type; at least one must stay chosen; an upgrade
-  starts from the previous choice), Ready (it says where the plug-ins go, since the only folder
-  Setup itself knows is the uninstaller's) and the last page (rescan, where each plug-in is
-  listed, Ableton Live's Use VST3 Plug-In System Folders, activating). No folder page: the VST3
-  standard fixes `C:\Program Files\Common Files\VST3` (`{commoncf64}\VST3`).
+  as `/DAppVersion`, which CI reads from CMakeLists.txt, and `/DPro` for ArtFreq Pro's): 64-bit
+  only (`x64compatible`: x64 Windows, and Windows 11 on Arm, whose x64 hosts load x64
+  plug-ins), Windows 10 or later, run as administrator. Its pages: welcome (in the macOS
+  welcome's words, per edition), the licence (installer/legal/EULA.txt), the privacy policy
+  (`InfoBeforeFile`), ArtFreq Pro's plug-ins (two components, both in the default type; at least
+  one must stay chosen; ArtFreq's installer has no components and no such page), Ready (it says
+  where the plug-ins go, since the only folder Setup itself knows is the uninstaller's) and the
+  last page (rescan, where each plug-in is listed, Ableton Live's Use VST3 Plug-In System
+  Folders, activating). No folder page: the VST3 standard fixes
+  `C:\Program Files\Common Files\VST3` (`{commoncf64}\VST3`). The edition changes `AppName`
+  ("ArtFreq" / "ArtFreq Pro"), the output file, the components and their sections, and the
+  words; everything that identifies the installation is shared.
+  - **One installation for both editions.** Both have the same AppId (a GUID in the script,
+    which must never change), the same uninstaller folder (`DefaultDirName`, with
+    `UsePreviousAppDir=no`) and the same `UninstallDisplayName`, "ArtFreq". By the AppId Windows
+    and Setup find an earlier install of either edition: Setup rewrites the one uninstall key
+    (`{AppId}_is1`: one entry under Installed apps, "ArtFreq", with the last install's version),
+    replaces `unins000.exe` and, with `UninstallLogMode=append` (spelled out, as the editions
+    rely on it), adds this install's files and `[UninstallDelete]` lines to the same
+    `unins000.dat`. So after ArtFreq and then ArtFreq Pro (or the reverse) the one uninstaller
+    removes both bundles. `UsePreviousSetupType=no`: ArtFreq Pro's installer starts from both
+    plug-ins every time (silently too) instead of an earlier install's choice, so installed over
+    ArtFreq's, which had no ArtFreq FX to choose, it installs ArtFreq FX.
   - **Upgrades.** Before anything is copied, `[InstallDelete]` removes each chosen plug-in's
     bundle folder whole, and the FreqArt bundle it replaces, so no file of an older version
-    stays inside a bundle. Files are copied without version checks. The AppId (a GUID in the
-    script) must never change: by it Windows and Setup find the earlier install, so there stays
-    one entry under Installed apps and one uninstaller, whose log is appended to.
+    stays inside a bundle (ArtFreq's installer touches only the instrument's and FreqArt's, and
+    leaves an ArtFreq FX that ArtFreq Pro's put there). Files are copied without version checks.
   - **Uninstalling.** The uninstaller (`unins000.exe`) lives in `C:\Program Files\AnyMeans\ArtFreq`,
-    outside the VST3 folder. It removes the files it installed, then the two bundle folders
-    whole (`[UninstallDelete]`, in case anything was added inside them), its own folder and its
-    entry under Installed apps. It does not touch `%ProgramData%\AnyMeans\Licenses.json`: the
+    outside the VST3 folder, with the EULA and the privacy policy. It removes the files every
+    install recorded in its log, then the bundle folders whole (`[UninstallDelete]`, in case
+    anything was added inside them), its own folder and its entry under Installed apps. It does not touch `%ProgramData%\AnyMeans\Licenses.json`: the
     activation belongs to the computer and to every AnyMeans plug-in, not to this installer, and
     keeping it means a reinstall is still activated (to free the computer's place, deactivate
     first).
@@ -1805,9 +1856,17 @@ development box only (its matrix entry is gone, its steps are kept).
   artifacts stay on the run), which saves macOS minutes (billed ten times) while working on one
   platform. A push or a manual run of **all** may publish (see Release).
 - **macOS** (macos-15): universal (arm64 + x86_64); tests natively and under Rosetta; the
-  interface snapshots; ad hoc signing again after JUCE writes moduleinfo.json; pluginval at
-  strictness 10; the zip; the pkg installer, test-installed over stand-ins for the old FreqArt
-  bundles, its copies validated at strictness 5.
+  interface snapshots; signing again (Developer ID, or ad hoc in a pull request without the
+  secrets) after JUCE writes moduleinfo.json; pluginval at strictness 10; the two zips
+  (`ArtFreq-VST3-macOS.zip`: the instrument; `ArtFreq-Pro-VST3-macOS.zip`: both; each with
+  EULA.txt and PRIVACY.txt), both notarised (installer/macos/notarize.sh); the two pkg
+  installers (build-pkg.sh `artfreq` and `pro`), both notarised, stapled and assessed by
+  Gatekeeper (spctl). Then test-installed: ArtFreq's first, from a clean start (any ArtFreq
+  bundle removed and its receipt forgotten), which must install the instrument's VST3 and Audio
+  Unit (the built binaries, `cmp`, with their receipts) and nothing of ArtFreq FX (no bundle, no
+  receipt), auval passing the instrument; then ArtFreq Pro's over it and over stand-ins for the
+  old FreqArt bundles, which it must remove, its VST3 copies validated at strictness 5 and both
+  Audio Units passing auval and pluginval at strictness 10.
 - **Windows** (windows-2022, Visual Studio 2022, x64): the plug-ins and the tests only
   (`ARTFREQ_BUILD_TOOLS=OFF`, one project at a time: a private repository's Windows runner has
   2 cores and 7 GB, and every target compiles all of JUCE with link-time code generation),
@@ -1815,24 +1874,34 @@ development box only (its matrix entry is gone, its steps are kept).
   and `/utf-8`; ctest (stopped after 15 minutes); a check of the bundle layout
   (`<name>.vst3/Contents/x86_64-win/<name>.vst3`, moduleinfo.json) and of the DLLs' imports
   (x64, no VCRUNTIME / MSVCP / api-ms-win-crt, with dumpbin); pluginval at strictness 10.
-  `ArtFreq-VST3-Windows.zip` holds both bundles and `How to install.txt` (installer/windows,
-  CRLF). The zip is unzipped into a stand-in for `C:\Program Files\Common Files\VST3` (then
-  into the real one when the runner may write there), its layout and text checked, its DLLs
-  compared with the validated ones and validated again at strictness 5. Then the installer: ISCC
-  (on the image; Chocolatey installs Inno Setup only if it is missing) builds
-  `ArtFreq-<version>-Windows.exe`, uploaded at once (artifact ArtFreq-Installer-Windows).
-  Stand-ins for `FreqArt.vst3`, `FreqArt FX.vst3` and a stale file inside `ArtFreq.vst3` go
-  into the real VST3 folder; the silent install must exit with 0, remove all three, and leave
-  the bundles identical to the built ones (`diff -r`: every file, nothing more), which pass
-  pluginval at strictness 5 there, and an entry under Installed apps (name, version, publisher)
-  naming `C:\Program Files\AnyMeans\ArtFreq\unins000.exe`. The silent uninstall must exit with
-  0 and leave none of the bundles, no uninstaller folder (waited for up to a minute: the
-  uninstaller's copy in TEMP deletes it after the original returns) and no entry, and a
-  stand-in `Licenses.json` unchanged. The installer's and uninstaller's logs are printed when a
-  step fails.
-- **Release.** Needs every build; checks that every platform's files are present (the macOS
-  pkg, the Windows exe and both zips) and publishes release `v<version>` (the version in
-  `CMakeLists.txt`) with them and its notes, if that version has not been published yet. A
+  `ArtFreq-VST3-Windows.zip` holds ArtFreq.vst3, `ArtFreq-Pro-VST3-Windows.zip` both bundles,
+  and each `How to install.txt` (installer/windows, written for both zips), EULA.txt and
+  PRIVACY.txt (all three CRLF). Each zip is unzipped into a stand-in for
+  `C:\Program Files\Common Files\VST3`, its top level checked to be exactly its bundles and the
+  three texts, the texts' line endings and contents checked, its DLLs compared with the
+  validated ones and validated again at strictness 5; then ArtFreq Pro's into the real VST3
+  folder when the runner may write there. Then the installers: ISCC (on the image; Chocolatey
+  installs Inno Setup only if it is missing) builds `ArtFreq-<version>-Windows.exe` and, with
+  `/DPro`, `ArtFreq-Pro-<version>-Windows.exe`, uploaded at once (artifact
+  ArtFreq-Installer-Windows). The test, in three rounds, each ending in an uninstall that must
+  exit with 0 and leave none of the bundles, no uninstaller folder (waited for up to a minute:
+  the uninstaller's copy in TEMP deletes it after the original returns) and no entry, and a
+  stand-in `Licenses.json` unchanged. (1) ArtFreq Pro's as an upgrade: stand-ins for
+  `FreqArt.vst3`, `FreqArt FX.vst3` and a stale file inside `ArtFreq.vst3` go into the real VST3
+  folder (beside the zip's copies); the silent install must exit with 0, remove all three, and
+  leave the bundles identical to the built ones (`diff -r`: every file, nothing more), which
+  pass pluginval at strictness 5 there, and one entry under Installed apps (name "ArtFreq",
+  version, publisher; no other key under Uninstall with ArtFreq in its data) naming
+  `C:\Program Files\AnyMeans\ArtFreq\unins000.exe`, the only uninstaller there, beside the EULA
+  and the privacy policy. (2) ArtFreq's: the instrument identical to the built one, no ArtFreq
+  FX, one entry; then ArtFreq Pro's over it: both bundles, still one entry and one uninstaller;
+  one uninstall removes both. (3) ArtFreq's over ArtFreq Pro's: the instrument replaced,
+  ArtFreq FX kept, one entry; one uninstall removes both. The installers' and uninstallers' logs
+  are printed when a step fails.
+- **Release.** Needs every build; checks that every platform's files are present (eight: per
+  product, ArtFreq and ArtFreq Pro, the macOS pkg, the macOS zip, the Windows exe and the
+  Windows zip) and publishes release `v<version>` (the version in `CMakeLists.txt`) with them
+  and its notes, if that version has not been published yet. A
   version already published is never touched (the run ends with a notice: a fix is a new
   version), so no later push can replace what customers downloaded; a draft of it is deleted
   and made again.

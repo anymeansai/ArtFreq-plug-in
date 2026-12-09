@@ -505,6 +505,66 @@ ARTFREQ_TEST (updateCheckCanBeTurnedOff)
     }
 }
 
+ARTFREQ_TEST (updateProductIsChosenAsEachCheckBegins)
+{
+    // A checker whose product can change (ArtFreq's follows the key it is activated with): each
+    // check asks about the product chosen as it begins, and the day, what was found and the
+    // dismissal stay per product.
+    TestUpdates updates;
+    juce::String chosen (productArtFreq);
+    UpdateChecker checker (artFreq(), updates.environment);
+    checker.chooseProductId = [&chosen] { return chosen; };
+
+    auto requests = 0;
+    const auto checkNow = [&]
+    {
+        ++requests;
+        CHECK (checker.setCheckingEnabled (true));   // as the switch in Settings: a check a moment later
+        CHECK_EVENTUALLY (updates.fetcher->getNumRequests() == requests && ! checker.isRequestInProgress());
+    };
+    const auto lastUrl = [&] { return updates.fetcher->getUrls()[requests - 1]; };
+    const auto urlFor = [] (const char* product) { return juce::String (VERSION_ENDPOINT) + "?product=" + product; };
+
+    // ArtFreq: its notice.
+    updates.fetcher->answer (replyFor ("99.1.0"));
+    checkNow();
+    CHECK (lastUrl() == urlFor (productArtFreq) && checker.getProduct().id == productArtFreq);
+    CHECK (checker.getNotice().has_value() && checker.getNotice()->version == "99.1.0");
+
+    // ArtFreq Pro from the next check on (asked at once: its day is its own). ArtFreq's notice goes,
+    // even with the store not answering: it was not about this product.
+    chosen = productPro;
+    updates.fetcher->answer (std::nullopt);
+    checkNow();
+    CHECK (lastUrl() == urlFor (productPro) && checker.getProduct().id == productPro);
+    CHECK (! checker.getNotice().has_value());
+    CHECK (updates.settings().read (productPro).lastCheckMs == updates.time->load());
+    CHECK (updates.settings().read (productArtFreq).lastRelease.has_value());
+
+    // A day later ArtFreq Pro's answer shows, and its x dismisses it for ArtFreq Pro only.
+    updates.advance (25 * hourMs);
+    updates.fetcher->answer (replyFor ("99.2.0", "ArtFreq Pro"));
+    checkNow();
+    CHECK (lastUrl() == urlFor (productPro));
+    CHECK (checker.getNotice().has_value() && checker.getNotice()->text == "ArtFreq Pro 99.2.0 is available");
+    checker.dismiss();
+    CHECK (updates.settings().read (productPro).dismissedVersion == "99.2.0");
+    CHECK (updates.settings().read (productArtFreq).dismissedVersion.isEmpty());
+
+    // Back to ArtFreq (offline): what was found for it shows again, undismissed.
+    chosen = productArtFreq;
+    updates.fetcher->answer (std::nullopt);
+    checkNow();
+    CHECK (lastUrl() == urlFor (productArtFreq) && checker.getProduct().id == productArtFreq);
+    CHECK (checker.getNotice().has_value() && checker.getNotice()->version == "99.1.0");
+
+    // An empty choice keeps the product it has.
+    chosen = {};
+    updates.advance (25 * hourMs);
+    checkNow();
+    CHECK (lastUrl() == urlFor (productArtFreq) && checker.getProduct().id == productArtFreq);
+}
+
 ARTFREQ_TEST (updateCheckerStopsItsRequestWhenItGoes)
 {
     TestUpdates updates;

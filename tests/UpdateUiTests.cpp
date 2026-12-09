@@ -3,10 +3,13 @@
 // when the store has a newer version, says so, sits where it covers nothing (ArtFreq's header,
 // between Canvas | Live and undo; ArtFreq FX's strip under its top bar), Download opens this
 // platform's URL, the x dismisses that version for good, an older or the same version shows nothing,
-// and a window closed while the request is on its way closes at once.
+// and a window closed while the request is on its way closes at once. Which product a window asks
+// about: ArtFreq Pro's in ArtFreq FX, and in ArtFreq when the key it is activated with is an
+// ArtFreq Pro one (else ArtFreq's), decided as each check begins.
 //
 // These need JUCE's GUI classes, so on Linux run them under a virtual display (xvfb-run -a).
 
+#include "LicenseTestSupport.h"
 #include "ProcessorTestUtils.h"
 #include "TestFramework.h"
 #include "UpdateTestSupport.h"
@@ -20,10 +23,13 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <functional>
 #include <memory>
+#include <vector>
 
 using namespace artfreq;
 using namespace updatetest;
+using licensetest::ScopedLockedLicensing;
 using Variant = ArtFreqProcessor::Variant;
 
 namespace
@@ -82,6 +88,19 @@ struct Instance
 
 const char* productOf (Variant variant)   { return variant == Variant::effect ? productPro : productArtFreq; }
 
+juce::String urlFor (const juce::String& productId)   { return juce::String (anymeans::update::VERSION_ENDPOINT) + "?product=" + productId; }
+
+/** The key each plug-in's buyer has here: an ArtFreq key for the instrument and an ArtFreq Pro
+    key for ArtFreq FX (the only one it takes), so each asks the store about productOf (variant).
+    Made before the instances, so it outlives them. */
+struct KeyFor : ScopedLockedLicensing
+{
+    explicit KeyFor (Variant variant)
+    {
+        CHECK (variant == Variant::effect ? activatePro() : activateArtFreq());
+    }
+};
+
 /** The notice lies over none of the top bar's controls and none of the canvas, and fits: in
     ArtFreq's header, beside Canvas | Live and clear of undo; in ArtFreq FX, a strip from edge to
     edge right under the top bar, the canvas under it. */
@@ -132,6 +151,7 @@ void checkPlace (const Instance& instance, Variant variant)
 
 void checkNoticeIn (Variant variant)
 {
+    const KeyFor key (variant);
     const auto effect = variant == Variant::effect;
     const juce::String product (effect ? "ArtFreq Pro" : "ArtFreq");
     const ScopedTestUpdates updates;
@@ -154,7 +174,7 @@ void checkNoticeIn (Variant variant)
     CHECK_MSG (notice->isTextWhole() && notice->getWidth() >= notice->getIdealWidth(),
                "the words fit (the notice needs " << notice->getIdealWidth() << ", has " << notice->getBounds().toString() << ")");
     CHECK (notice->downloadButton.isVisible() && notice->dismissButton.isVisible());
-    CHECK (updates.fetcher->getUrls() == juce::StringArray { juce::String (anymeans::update::VERSION_ENDPOINT) + "?product=" + productOf (variant) });
+    CHECK (updates.fetcher->getUrls() == juce::StringArray { urlFor (productOf (variant)) });
     checkPlace (instance, variant);
 
     // ArtFreq FX's canvas made room for the strip (at its shape); ArtFreq's did not move.
@@ -197,6 +217,7 @@ void checkNoticeIn (Variant variant)
 
 void checkNothingForOlderOrTheSame (Variant variant)
 {
+    const KeyFor key (variant);
     const ScopedTestUpdates updates;
     const auto productId = productOf (variant);
 
@@ -214,6 +235,7 @@ void checkNothingForOlderOrTheSame (Variant variant)
 
 void checkClosingDuringARequest (Variant variant)
 {
+    const KeyFor key (variant);
     const ScopedTestUpdates updates;
     updates.fetcher->answer (replyFor ("99.1.0"), 60000);   // far slower than the request's 5 s timeout
 
@@ -305,9 +327,91 @@ void checkTheSwitch (Variant variant)
     CHECK_EVENTUALLY (instance.noticeShown());
 }
 
+using Activate = std::function<bool (const ScopedLockedLicensing&)>;
+
+/** The product a new window's check asks the store about, with this computer activated as
+    `activate` leaves it. */
+juce::String productAskedBy (Variant variant, const Activate& activate)
+{
+    const ScopedLockedLicensing licensing;
+    CHECK (activate (licensing));
+    const ScopedTestUpdates updates;
+    updates.fetcher->answer (replyFor ("99.1.0"));
+
+    const Instance instance (variant);
+    CHECK_EVENTUALLY (updates.fetcher->getNumRequests() == 1);
+    const auto urls = updates.fetcher->getUrls();
+    CHECK (urls.size() == 1 && urls[0].startsWith (urlFor ({})));
+    return urls[0].fromFirstOccurrenceOf ("?product=", false, false);
+}
+
+/** ArtFreq, as its key changes while it is loaded: each new window asks about the product of the
+    key in use, at once when that product has not been checked today, and the x dismisses a
+    version for that product only. */
+void checkArtFreqFollowsItsKey()
+{
+    const ScopedLockedLicensing licensing;
+    CHECK (licensing.activateArtFreq());
+    const ScopedTestUpdates updates;
+    updates.fetcher->answer (replyFor ("99.1.0"));
+
+    Instance instance (Variant::instrument);
+    CHECK_EVENTUALLY (instance.noticeShown());
+    CHECK (updates.fetcher->getUrls() == juce::StringArray { urlFor (productArtFreq) });
+
+    // An ArtFreq Pro key instead (entered in ArtFreq FX, say): the next window asks about ArtFreq
+    // Pro, though ArtFreq was checked minutes ago, and shows what the store says of it.
+    CHECK (licensing.deactivate() && licensing.activatePro());
+    instance.processor->getLicense().reload();
+    CHECK (instance.processor->getUpdateProductId() == productPro);
+    updates.fetcher->answer (replyFor ("99.1.0", "ArtFreq Pro"));
+    instance.openEditor();
+    CHECK_EVENTUALLY (updates.fetcher->getNumRequests() == 2);
+    CHECK (updates.fetcher->getUrls()[1] == urlFor (productPro));
+    CHECK_EVENTUALLY (instance.noticeShown() && instance.notice() != nullptr
+                      && instance.notice()->getText() == "ArtFreq Pro 99.1.0 is available");
+
+    if (auto* notice = instance.notice())
+        notice->dismissButton.triggerClick();
+
+    CHECK_EVENTUALLY (! instance.noticeShown());
+    CHECK (updates.settings().read (productPro).dismissedVersion == "99.1.0");
+    CHECK (updates.settings().read (productArtFreq).dismissedVersion.isEmpty());
+
+    // The ArtFreq key again: ArtFreq's 99.1.0, found earlier and never dismissed, shows at once.
+    CHECK (licensing.deactivate() && licensing.activateArtFreq());
+    instance.processor->getLicense().reload();
+    CHECK (instance.processor->getUpdateProductId() == productArtFreq);
+    instance.openEditor();
+    CHECK_EVENTUALLY (instance.noticeShown() && instance.notice() != nullptr
+                      && instance.notice()->getText() == "ArtFreq 99.1.0 is available");
+    CHECK (updates.fetcher->getNumRequests() == 2);   // (checked today already)
+}
+
 } // namespace
 
 //==============================================================================
+ARTFREQ_TEST (uiUpdateCheckAsksAboutTheKeysProduct)
+{
+    const Activate none = [] (const ScopedLockedLicensing&) { return true; };
+    const Activate artFreqKey = [] (const ScopedLockedLicensing& l) { return l.activateArtFreq(); };
+    const Activate proKey = [] (const ScopedLockedLicensing& l) { return l.activatePro(); };
+    const Activate artFreqThenProKey = [] (const ScopedLockedLicensing& l) { return l.activateArtFreqThenPro(); };
+
+    // ArtFreq: ArtFreq Pro's product when the activation that unlocks it is an ArtFreq Pro one
+    // (a Pro buyer needs the Pro installer, which brings ArtFreq FX), else ArtFreq's.
+    CHECK (productAskedBy (Variant::instrument, none) == productArtFreq);
+    CHECK (productAskedBy (Variant::instrument, artFreqKey) == productArtFreq);
+    CHECK (productAskedBy (Variant::instrument, proKey) == productPro);
+    CHECK (productAskedBy (Variant::instrument, artFreqThenProKey) == productPro);
+
+    // ArtFreq FX: always ArtFreq Pro's, the only product it comes with.
+    for (const auto& activate : std::vector<Activate> { none, artFreqKey, proKey, artFreqThenProKey })
+        CHECK (productAskedBy (Variant::effect, activate) == productPro);
+}
+
+ARTFREQ_TEST (uiUpdateArtFreqFollowsItsKey)   { checkArtFreqFollowsItsKey(); }
+
 ARTFREQ_TEST (uiUpdateCheckSwitchInSettings)
 {
     checkTheSwitch (Variant::instrument);

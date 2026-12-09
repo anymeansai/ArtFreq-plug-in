@@ -105,6 +105,15 @@ public:
         if that was nothing): for tests, which wait for it before checking that nothing happened. */
     bool hasBegun() const noexcept   { return begun; }
 
+    /** For a plug-in whose product can change while it runs (ArtFreq, whose product is the one of
+        the key it is activated with): asked, on the message thread, as each check begins, for the
+        ID of the product to ask the store about. The 24-hour schedule, what was found and the
+        dismissed version stay per product, as always. When the product changes, a notice about
+        the other product's version goes. Empty: always the product given to the constructor; an
+        empty answer keeps the product of the last check. */
+    std::function<juce::String()> chooseProductId;
+
+    /** The product checked: as given, with the ID of the latest check's product. */
     const Product& getProduct() const noexcept   { return product; }
 
 private:
@@ -116,7 +125,7 @@ private:
     void setNotice (std::optional<Notice> newNotice);
     juce::int64 now() const;
 
-    const Product product;
+    Product product;   // its ID changes only as a check begins (chooseProductId)
     const Environment environment;
     std::optional<Notice> notice;
     std::shared_ptr<Cancel> cancel;

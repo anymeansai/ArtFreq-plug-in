@@ -472,91 +472,163 @@ jobs:
           path: pluginval-logs
           if-no-files-found: ignore
 
-      # One zip with both bundles side by side at its top: ArtFreq.vst3 and "ArtFreq FX.vst3".
-      # The Windows zip also holds "How to install.txt" (installer/windows), with Windows line
-      # endings whatever the checkout did to them: the zip is the manual way, next to the
-      # installer built below.
+      # Two zips, one per product: ArtFreq-VST3-<system>.zip holds ArtFreq.vst3 (the instrument),
+      # ArtFreq-Pro-VST3-<system>.zip ArtFreq.vst3 and "ArtFreq FX.vst3", side by side at its top.
+      # Both hold the EULA and the privacy policy (installer/legal), and the Windows zips "How to
+      # install.txt" (installer/windows), with Windows line endings whatever the checkout did to
+      # them: the zips are the manual way, next to the installers built below.
       - name: Package
         shell: bash
         run: |
           rm -rf dist stage
           mkdir -p dist stage
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            ditto "build/ArtFreq_artefacts/Release/VST3/ArtFreq.vst3" "stage/ArtFreq.vst3"
-            ditto "build/ArtFreqFX_artefacts/Release/VST3/ArtFreq FX.vst3" "stage/ArtFreq FX.vst3"
-            codesign --verify --strict "stage/ArtFreq.vst3"
-            codesign --verify --strict "stage/ArtFreq FX.vst3"
-            # Without --keepParent ditto archives the folder's contents, not the folder.
-            ditto -c -k stage "dist/ArtFreq-VST3-macOS.zip"
-            unzip -l dist/ArtFreq-VST3-macOS.zip | grep -q "ArtFreq FX.vst3/"
-          elif [ "$RUNNER_OS" = "Windows" ]; then
-            cp -R "build/ArtFreq_artefacts/Release/VST3/ArtFreq.vst3" "stage/ArtFreq.vst3"
-            cp -R "build/ArtFreqFX_artefacts/Release/VST3/ArtFreq FX.vst3" "stage/ArtFreq FX.vst3"
-            awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' "installer/windows/How to install.txt" > "stage/How to install.txt"
-            (cd stage && 7z a -tzip -bd ../dist/ArtFreq-VST3-Windows.zip "ArtFreq.vst3" "ArtFreq FX.vst3" "How to install.txt")
-            7z l dist/ArtFreq-VST3-Windows.zip
-          else
-            cp -R "build/ArtFreq_artefacts/Release/VST3/ArtFreq.vst3" "stage/ArtFreq.vst3"
-            cp -R "build/ArtFreqFX_artefacts/Release/VST3/ArtFreq FX.vst3" "stage/ArtFreq FX.vst3"
-            (cd stage && zip -qry ../dist/ArtFreq-VST3-Linux.zip ArtFreq.vst3 "ArtFreq FX.vst3")
-            unzip -l dist/ArtFreq-VST3-Linux.zip | grep -q "ArtFreq FX.vst3/"
-          fi
+          case "$RUNNER_OS" in
+            macOS|Windows) system="$RUNNER_OS" ;;
+            *) system=Linux ;;
+          esac
+          texts=(installer/legal/EULA.txt installer/legal/PRIVACY.txt)
+          if [ "$RUNNER_OS" = "Windows" ]; then texts+=("installer/windows/How to install.txt"); fi
 
-      # Prove the Windows zip as a buyer uses it: unzipped into an empty folder standing in for
-      # C:\Program Files\Common Files\VST3, it holds the two bundles and the text at its top and
-      # nothing else, the very DLLs that were built and validated, and they pass pluginval
-      # there. Then the same in the real VST3 folder, if this runner may write to it.
-      - name: Test the Windows zip
+          # make_zip <zip> <bundle name>...: the built bundles (the effect's target has no space:
+          # ArtFreqFX) and the texts, at the zip's top.
+          make_zip()
+          {
+            local zip="$1"; shift
+            local folder="stage/${zip%.zip}" entries=() name built text
+            mkdir -p "$folder"
+            for name in "$@"; do
+              built="build/${name// /}_artefacts/Release/VST3/$name.vst3"
+              if [ "$RUNNER_OS" = "macOS" ]; then
+                ditto "$built" "$folder/$name.vst3"
+                codesign --verify --strict "$folder/$name.vst3"
+              else
+                cp -R "$built" "$folder/$name.vst3"
+              fi
+              entries+=("$name.vst3")
+            done
+            for text in "${texts[@]}"; do
+              if [ "$RUNNER_OS" = "Windows" ]; then
+                awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' "$text" > "$folder/$(basename "$text")"
+              else
+                cp "$text" "$folder/"
+              fi
+              entries+=("$(basename "$text")")
+            done
+            if [ "$RUNNER_OS" = "macOS" ]; then
+              # Without --keepParent ditto archives the folder's contents, not the folder.
+              ditto -c -k "$folder" "dist/$zip"
+            elif [ "$RUNNER_OS" = "Windows" ]; then
+              (cd "$folder" && 7z a -tzip -bd "../../dist/$zip" "${entries[@]}")
+            else
+              (cd "$folder" && zip -qry "../../dist/$zip" "${entries[@]}")
+            fi
+          }
+
+          # check_zip <zip> <bundle name>...: those bundles and the texts are at its top, and
+          # ArtFreq's zip holds no ArtFreq FX. (The Windows zips are checked to hold nothing else
+          # in "Test the Windows zips".)
+          check_zip()
+          {
+            local zip="dist/$1"; shift
+            local listing top name text
+            if [ "$RUNNER_OS" = "Windows" ]; then
+              7z l "$zip"
+              # (-slt: one "Path = " line per entry, after the archive's own block and a line of dashes.)
+              listing=$(7z l -slt "$zip" | tr -d '\r' | sed -n '/^----------/,$ s/^Path = //p' | tr '\\' '/')
+            else
+              unzip -l "$zip"
+              listing=$(unzip -Z1 "$zip")
+            fi
+            top=$(sed 's#/.*##' <<< "$listing" | sort -u)
+            for name in "$@"; do
+              grep -qxF "$name.vst3" <<< "$top" || { echo "::error::$zip holds no $name.vst3."; exit 1; }
+            done
+            for text in "${texts[@]}"; do
+              grep -qxF "$(basename "$text")" <<< "$top" || { echo "::error::$zip holds no $(basename "$text")."; exit 1; }
+            done
+            if [ "$#" -eq 1 ] && grep -q "ArtFreq FX" <<< "$listing"; then
+              echo "::error::$zip, ArtFreq's zip, holds ArtFreq FX."
+              exit 1
+            fi
+          }
+
+          make_zip "ArtFreq-VST3-$system.zip" "ArtFreq"
+          make_zip "ArtFreq-Pro-VST3-$system.zip" "ArtFreq" "ArtFreq FX"
+          check_zip "ArtFreq-VST3-$system.zip" "ArtFreq"
+          check_zip "ArtFreq-Pro-VST3-$system.zip" "ArtFreq" "ArtFreq FX"
+          ls -l dist
+
+      # Prove the Windows zips as a buyer uses them: each unzipped into an empty folder standing
+      # in for C:\Program Files\Common Files\VST3 holds its bundles and the three texts at its top
+      # and nothing else (ArtFreq's: ArtFreq.vst3 only; ArtFreq Pro's: both), the texts with
+      # Windows line endings, the very DLLs that were built and validated, and they pass pluginval
+      # there. Then ArtFreq Pro's in the real VST3 folder, if this runner may write to it (the
+      # installers' test below finds those copies as an earlier install).
+      - name: Test the Windows zips
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          zip="dist/ArtFreq-VST3-Windows.zip"
-          scratch="zip-test/VST3"
           rm -rf zip-test
-          mkdir -p "$scratch"
-          7z x -y -bd "-o$scratch" "$zip" > /dev/null
-
-          expected=$(printf '%s\n' "ArtFreq FX.vst3" "ArtFreq.vst3" "How to install.txt" | sort)
-          found=$(find "$scratch" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)
-          if [ "$found" != "$expected" ]; then
-            echo "::error::The zip's top level is not the two bundles and How to install.txt:"
-            echo "$found"
-            exit 1
-          fi
-
-          text="$scratch/How to install.txt"
-          lines=$(wc -l < "$text")
-          test "$lines" -gt 0
-          test "$(grep -c $'\r$' "$text")" -eq "$lines"
-          grep -qF 'C:\Program Files\Common Files\VST3' "$text"
-          grep -qF 'support@anymeansaudio.com' "$text"
 
           check_installed()
           {
-            local folder="$1" target="$2" name="$3"
+            local folder="$1" name="$2"
             local installed="$folder/$name.vst3"
             test -f "$installed/Contents/x86_64-win/$name.vst3"
             test -s "$installed/Contents/Resources/moduleinfo.json"
             # The very DLL that was built and validated above.
             cmp "$installed/Contents/x86_64-win/$name.vst3" \
-                "build/${target}_artefacts/Release/VST3/$name.vst3/Contents/x86_64-win/$name.vst3"
+                "build/${name// /}_artefacts/Release/VST3/$name.vst3/Contents/x86_64-win/$name.vst3"
             "./${{ matrix.pluginval_bin }}" --strictness-level 5 --validate-in-process --validate "$(cygpath -wa "$installed")"
           }
-          check_installed "$scratch" ArtFreq "ArtFreq"
-          check_installed "$scratch" ArtFreqFX "ArtFreq FX"
+
+          # test_zip <zip> <bundle name>...
+          test_zip()
+          {
+            local zip="dist/$1"; shift
+            local scratch="zip-test/$(basename "$zip" .zip)/VST3" name text lines expected found
+            mkdir -p "$scratch"
+            7z x -y -bd "-o$scratch" "$zip" > /dev/null
+
+            expected=$( { for name in "$@"; do echo "$name.vst3"; done
+                          printf '%s\n' "EULA.txt" "How to install.txt" "PRIVACY.txt"; } | sort)
+            found=$(find "$scratch" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)
+            if [ "$found" != "$expected" ]; then
+              echo "::error::$zip's top level is not its bundles and the three texts:"
+              echo "$found"
+              exit 1
+            fi
+
+            for text in "How to install.txt" "EULA.txt" "PRIVACY.txt"; do
+              lines=$(wc -l < "$scratch/$text")
+              test "$lines" -gt 0
+              test "$(grep -c $'\r$' "$scratch/$text")" -eq "$lines"
+            done
+            grep -qF 'C:\Program Files\Common Files\VST3' "$scratch/How to install.txt"
+            grep -qF 'support@anymeansaudio.com' "$scratch/How to install.txt"
+            grep -qF 'End User Licence Agreement' "$scratch/EULA.txt"
+            grep -qiF 'privacy' "$scratch/PRIVACY.txt"
+
+            for name in "$@"; do
+              check_installed "$scratch" "$name"
+            done
+          }
+          test_zip "ArtFreq-VST3-Windows.zip" "ArtFreq"
+          test_zip "ArtFreq-Pro-VST3-Windows.zip" "ArtFreq" "ArtFreq FX"
 
           vst3="/c/Program Files/Common Files/VST3"
           if mkdir -p "$vst3" && touch "$vst3/artfreq-write-test" && rm -f "$vst3/artfreq-write-test"; then
-            7z x -y -bd "-o$(cygpath -w "$vst3")" "$zip" "-x!How to install.txt" > /dev/null
+            7z x -y -bd "-o$(cygpath -w "$vst3")" "dist/ArtFreq-Pro-VST3-Windows.zip" \
+              "-x!How to install.txt" "-x!EULA.txt" "-x!PRIVACY.txt" > /dev/null
             ls -la "$vst3"
-            check_installed "$vst3" ArtFreq "ArtFreq"
-            check_installed "$vst3" ArtFreqFX "ArtFreq FX"
+            check_installed "$vst3" "ArtFreq"
+            check_installed "$vst3" "ArtFreq FX"
           else
-            echo "::warning::Cannot write to C:\\Program Files\\Common Files\\VST3 on this runner; tested the zip in $scratch only."
+            echo "::warning::Cannot write to C:\\Program Files\\Common Files\\VST3 on this runner; tested the zips in zip-test only."
           fi
 
-      # The zip for installing by hand: Apple checks the signed plug-ins in it, so Gatekeeper lets
-      # them load straight from a download. (A zip cannot carry the ticket itself, as the .pkg
+      # The zips for installing by hand: Apple checks the signed plug-ins in each, so Gatekeeper
+      # lets them load straight from a download. (A zip cannot carry the ticket itself, as a .pkg
       # does: Gatekeeper looks the plug-ins up online the first time instead.)
       - name: Notarize the plug-ins
         if: runner.os == 'macOS' && env.ARTFREQ_SIGNING == 'developer-id'
@@ -565,7 +637,29 @@ jobs:
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
           ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
-        run: bash installer/macos/notarize.sh dist/ArtFreq-VST3-macOS.zip
+        run: |
+          shopt -s nullglob
+          zips=(dist/*-macOS.zip)
+          if [ "${#zips[@]}" -ne 2 ]; then
+            echo "::error::Expected the two macOS zips (ArtFreq's and ArtFreq Pro's), found: ${zips[*]}"
+            exit 1
+          fi
+          # Both at once (Apple takes minutes over each); each one's output is shown in one piece.
+          pids=()
+          for zip in "${zips[@]}"; do
+            bash installer/macos/notarize.sh "$zip" > "$RUNNER_TEMP/notarize-$(basename "$zip").log" 2>&1 &
+            pids+=("$!")
+          done
+          failed=0
+          for i in "${!zips[@]}"; do
+            status=0
+            wait "${pids[$i]}" || status=$?
+            echo "::group::Notarising $(basename "${zips[$i]}") (exit $status)"
+            cat "$RUNNER_TEMP/notarize-$(basename "${zips[$i]}").log"
+            echo "::endgroup::"
+            [ "$status" -eq 0 ] || failed=1
+          done
+          exit "$failed"
 
       - name: Upload plug-in
         uses: actions/upload-artifact@v4
@@ -574,20 +668,25 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
 
-      # A standard macOS installer (installer/macos) that puts both plug-ins in
-      # /Library/Audio/Plug-Ins/VST3 and /Library/Audio/Plug-Ins/Components, signed with the
-      # Developer ID Installer certificate (build-pkg.sh reads ARTFREQ_INSTALLER_IDENTITY), then
-      # notarised and stapled, so it opens with a double-click.
-      - name: Build macOS installer
+      # Two standard macOS installers (installer/macos), one per product: ArtFreq's
+      # (ArtFreq-<version>-macOS.pkg) puts the instrument, ArtFreq Pro's
+      # (ArtFreq-Pro-<version>-macOS.pkg) both plug-ins, in /Library/Audio/Plug-Ins/VST3 and
+      # /Library/Audio/Plug-Ins/Components. Each is signed with the Developer ID Installer
+      # certificate (build-pkg.sh reads ARTFREQ_INSTALLER_IDENTITY), then notarised and stapled,
+      # so it opens with a double-click.
+      - name: Build macOS installers
         if: runner.os == 'macOS'
         shell: bash
         run: |
           version=$(sed -n 's/^project(ArtFreq VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           test -n "$version"
-          bash installer/macos/build-pkg.sh build out "$version"
+          bash installer/macos/build-pkg.sh build out "$version" artfreq
+          bash installer/macos/build-pkg.sh build out "$version" pro
           test -f "out/ArtFreq-$version-macOS.pkg"
+          test -f "out/ArtFreq-Pro-$version-macOS.pkg"
+          ls -l out
 
-      - name: Notarize the macOS installer
+      - name: Notarize the macOS installers
         if: runner.os == 'macOS' && env.ARTFREQ_SIGNING == 'developer-id'
         shell: bash
         env:
@@ -596,65 +695,90 @@ jobs:
           ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
         run: |
           version=$(sed -n 's/^project(ArtFreq VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-          pkg="out/ArtFreq-$version-macOS.pkg"
-          bash installer/macos/notarize.sh "$pkg"
+          test -n "$version"
+          # What Gatekeeper says about each on a customer's Mac (if this runner has Gatekeeper on).
+          gatekeeper=on
+          if grep -q "disabled" <<< "$(spctl --status 2>&1 || true)"; then gatekeeper=off; fi
 
-          # The ticket goes into the package, so it opens without a network connection too. Apple
-          # can take a moment to publish a fresh ticket.
-          for attempt in 1 2 3 4 5; do
-            if xcrun stapler staple "$pkg"; then break; fi
-            if [ "$attempt" = 5 ]; then echo "::error::Stapling $pkg failed."; exit 1; fi
-            sleep 30
+          pkgs=("out/ArtFreq-$version-macOS.pkg" "out/ArtFreq-Pro-$version-macOS.pkg")
+          # Both sent at once (Apple takes minutes over each); each one's output is shown in one piece.
+          pids=()
+          for pkg in "${pkgs[@]}"; do
+            test -f "$pkg"
+            bash installer/macos/notarize.sh "$pkg" > "$RUNNER_TEMP/notarize-$(basename "$pkg").log" 2>&1 &
+            pids+=("$!")
           done
-          xcrun stapler validate "$pkg"
-          pkgutil --check-signature "$pkg"
+          failed=0
+          for i in "${!pkgs[@]}"; do
+            status=0
+            wait "${pids[$i]}" || status=$?
+            echo "::group::Notarising $(basename "${pkgs[$i]}") (exit $status)"
+            cat "$RUNNER_TEMP/notarize-$(basename "${pkgs[$i]}").log"
+            echo "::endgroup::"
+            [ "$status" -eq 0 ] || failed=1
+          done
+          [ "$failed" -eq 0 ] || exit 1
 
-          # What Gatekeeper says about it on a customer's Mac (if this runner has Gatekeeper on).
-          if spctl --status 2>&1 | grep -q "disabled"; then
-            echo "::warning::Gatekeeper is off on this runner: spctl cannot assess $pkg (stapler and pkgutil checked it above)."
-            exit 0
-          fi
-          assessment=$(spctl -a -vvv -t install "$pkg" 2>&1) || { echo "$assessment"; echo "::error::Gatekeeper rejects $pkg."; exit 1; }
-          echo "$assessment"
-          grep -q "source=Notarized Developer ID" <<< "$assessment" \
-            || { echo "::error::Gatekeeper accepts $pkg, but not as notarised."; exit 1; }
+          for pkg in "${pkgs[@]}"; do
+            # The ticket goes into the package, so it opens without a network connection too.
+            # Apple can take a moment to publish a fresh ticket.
+            for attempt in 1 2 3 4 5; do
+              if xcrun stapler staple "$pkg"; then break; fi
+              if [ "$attempt" = 5 ]; then echo "::error::Stapling $pkg failed."; exit 1; fi
+              sleep 30
+            done
+            xcrun stapler validate "$pkg"
+            pkgutil --check-signature "$pkg"
 
-      # Prove it: install it on this machine and validate the installed copies.
-      - name: Test-install the macOS installer
+            if [ "$gatekeeper" = off ]; then
+              echo "::warning::Gatekeeper is off on this runner: spctl cannot assess $pkg (stapler and pkgutil checked it above)."
+              continue
+            fi
+            assessment=$(spctl -a -vvv -t install "$pkg" 2>&1) || { echo "$assessment"; echo "::error::Gatekeeper rejects $pkg."; exit 1; }
+            echo "$assessment"
+            grep -q "source=Notarized Developer ID" <<< "$assessment" \
+              || { echo "::error::Gatekeeper accepts $pkg, but not as notarised."; exit 1; }
+          done
+
+      # Prove them: install each on this machine and check the installed copies. First ArtFreq's,
+      # from a clean start: the instrument's VST3 and Audio Unit, the very binaries that were
+      # built, and nothing of ArtFreq FX; auval passes the instrument. Then ArtFreq Pro's over it,
+      # with stand-ins for the bundles from before 0.4: both plug-ins in both formats, validated
+      # with pluginval and auval, the FreqArt stand-ins gone.
+      - name: Test-install the macOS installers
         if: runner.os == 'macOS'
         shell: bash
         run: |
           version=$(sed -n 's/^project(ArtFreq VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-          # Stand-ins for the plug-ins as they were called before 0.4: the installer removes them.
-          sudo mkdir -p "/Library/Audio/Plug-Ins/VST3/FreqArt.vst3/Contents" "/Library/Audio/Plug-Ins/VST3/FreqArt FX.vst3/Contents"
-          sudo installer -pkg "out/ArtFreq-$version-macOS.pkg" -target / -verbose
-          test ! -e "/Library/Audio/Plug-Ins/VST3/FreqArt.vst3"
-          test ! -e "/Library/Audio/Plug-Ins/VST3/FreqArt FX.vst3"
+          vst3="/Library/Audio/Plug-Ins/VST3"
+          components="/Library/Audio/Plug-Ins/Components"
+
+          # check_installed <bundle name> <target> <package id> [validate]
           check_installed()
           {
-            local name="$1" target="$2" package="$3"
-            local installed="/Library/Audio/Plug-Ins/VST3/$name.vst3"
+            local name="$1" target="$2" package="$3" validate="${4:-}"
+            local installed="$vst3/$name.vst3"
             test -d "$installed"
             test -f "$installed/Contents/MacOS/$name"
             # The very binary that was built and validated, not a relocated or older copy.
             cmp "$installed/Contents/MacOS/$name" "build/${target}_artefacts/Release/VST3/$name.vst3/Contents/MacOS/$name"
             codesign --verify --strict "$installed"
             pkgutil --pkg-info "$package"
-            "./${{ matrix.pluginval_bin }}" --strictness-level 5 --validate-in-process --validate "$installed"
+            if [ "$validate" = validate ]; then
+              "./${{ matrix.pluginval_bin }}" --strictness-level 5 --validate-in-process --validate "$installed"
+            fi
           }
-          check_installed "ArtFreq" ArtFreq com.anymeans.artfreq.vst3
-          check_installed "ArtFreq FX" ArtFreqFX com.anymeans.artfreqfx.vst3
 
           # The Audio Units, as Logic Pro meets them: installed in the system's Components folder,
           # found by the system's registry of Audio Units (restarted, so it looks at the folder
           # now) and passed by auval, Apple's validation tool, which Logic runs on every Audio Unit
           # before it offers it. The instrument is a music device (aumu), the effect a plain effect
-          # (aufx), so Logic lists it as an insert for audio tracks, buses and the output. Then
-          # pluginval on the installed components, as on the VST3s.
+          # (aufx), so Logic lists it as an insert for audio tracks, buses and the output.
+          # check_installed_au <bundle name> <target> <package id> <type> <code>
           check_installed_au()
           {
             local name="$1" target="$2" package="$3" type="$4" code="$5"
-            local installed="/Library/Audio/Plug-Ins/Components/$name.component"
+            local installed="$components/$name.component"
             test -d "$installed"
             test -f "$installed/Contents/MacOS/$name"
             cmp "$installed/Contents/MacOS/$name" "build/${target}_artefacts/Release/AU/$name.component/Contents/MacOS/$name"
@@ -672,14 +796,49 @@ jobs:
             if [ "$passed" != true ]; then cat "auval-$code.log"; exit 1; fi
             tail -n 12 "auval-$code.log"
             grep -q "AU VALIDATION SUCCEEDED" "auval-$code.log"
-            "./${{ matrix.pluginval_bin }}" --strictness-level 10 --validate-in-process --output-dir pluginval-logs --validate "$installed"
           }
+
+          # ---- ArtFreq's installer: the instrument only, from a clean start -------------------
+          # Nothing of ArtFreq here before it (removed, and the receipts forgotten, should any be).
+          sudo rm -rf "$vst3/ArtFreq.vst3" "$vst3/ArtFreq FX.vst3" "$components/ArtFreq.component" "$components/ArtFreq FX.component"
+          for package in com.anymeans.artfreq.vst3 com.anymeans.artfreq.au com.anymeans.artfreqfx.vst3 com.anymeans.artfreqfx.au; do
+            sudo pkgutil --forget "$package" > /dev/null 2>&1 || true
+          done
+          sudo installer -pkg "out/ArtFreq-$version-macOS.pkg" -target / -verbose
+          check_installed "ArtFreq" ArtFreq com.anymeans.artfreq.vst3
+          for absent in "$vst3/ArtFreq FX.vst3" "$components/ArtFreq FX.component"; do
+            if [ -e "$absent" ]; then echo "::error::ArtFreq's installer installed $absent."; exit 1; fi
+          done
+          for package in com.anymeans.artfreqfx.vst3 com.anymeans.artfreqfx.au; do
+            if pkgutil --pkg-info "$package" > /dev/null 2>&1; then
+              echo "::error::ArtFreq's installer installed the package $package."
+              exit 1
+            fi
+          done
           killall -9 AudioComponentRegistrar 2> /dev/null || true
           sleep 5
           check_installed_au "ArtFreq" ArtFreq com.anymeans.artfreq.au aumu FqAr
-          check_installed_au "ArtFreq FX" ArtFreqFX com.anymeans.artfreqfx.au aufx FqFx
 
-      - name: Upload macOS installer
+          # ---- ArtFreq Pro's installer, over it -----------------------------------------------
+          # Stand-ins for the plug-ins as they were called before 0.4: the installer removes them.
+          sudo mkdir -p "$vst3/FreqArt.vst3/Contents" "$vst3/FreqArt FX.vst3/Contents"
+          sudo installer -pkg "out/ArtFreq-Pro-$version-macOS.pkg" -target / -verbose
+          test ! -e "$vst3/FreqArt.vst3"
+          test ! -e "$vst3/FreqArt FX.vst3"
+          check_installed "ArtFreq" ArtFreq com.anymeans.artfreq.vst3 validate
+          check_installed "ArtFreq FX" ArtFreqFX com.anymeans.artfreqfx.vst3 validate
+
+          # Then pluginval on the installed components, as on the VST3s.
+          killall -9 AudioComponentRegistrar 2> /dev/null || true
+          sleep 5
+          for au in "ArtFreq|ArtFreq|com.anymeans.artfreq.au|aumu|FqAr" "ArtFreq FX|ArtFreqFX|com.anymeans.artfreqfx.au|aufx|FqFx"; do
+            IFS='|' read -r name target package type code <<< "$au"
+            check_installed_au "$name" "$target" "$package" "$type" "$code"
+            "./${{ matrix.pluginval_bin }}" --strictness-level 10 --validate-in-process --output-dir pluginval-logs \
+              --validate "$components/$name.component"
+          done
+
+      - name: Upload macOS installers
         if: runner.os == 'macOS'
         uses: actions/upload-artifact@v4
         with:
@@ -699,13 +858,15 @@ jobs:
           rm -f "$RUNNER_TEMP"/*.p12
           rm -rf "$RUNNER_TEMP"/notary.*
 
-      # A standard Windows installer (installer/windows/ArtFreq.iss, Inno Setup 6.3 or later) that
-      # puts both plug-ins in C:\Program Files\Common Files\VST3 and registers an uninstaller. Inno
-      # Setup 6 comes with the windows-2022 image; Chocolatey installs it only if it is missing.
-      # The installer is not code-signed, so SmartScreen warns before it runs. ISCC's switches
-      # start with "/", which Git Bash would turn into paths: MSYS_NO_PATHCONV=1 (and
+      # Two standard Windows installers from one script (installer/windows/ArtFreq.iss, Inno Setup
+      # 6.3 or later), one per product: ArtFreq's (ArtFreq-<version>-Windows.exe) puts the
+      # instrument, ArtFreq Pro's (/DPro: ArtFreq-Pro-<version>-Windows.exe) both plug-ins, in
+      # C:\Program Files\Common Files\VST3, and each registers the same uninstaller (one AppId).
+      # Inno Setup 6 comes with the windows-2022 image; Chocolatey installs it only if it is
+      # missing. The installers are not code-signed, so SmartScreen warns before they run. ISCC's
+      # switches start with "/", which Git Bash would turn into paths: MSYS_NO_PATHCONV=1 (and
       # MSYS2_ARG_CONV_EXCL) stop that, so every path given to it is a Windows path.
-      - name: Build Windows installer
+      - name: Build Windows installers
         if: runner.os == 'Windows'
         shell: bash
         run: |
@@ -735,19 +896,22 @@ jobs:
           echo "Inno Setup compiler: $iscc"
           rm -rf out
           mkdir -p out
-          nopathconv "$iscc" "/DAppVersion=$version" "/DBuildDir=$(cygpath -wa build)" \
-            "/O$(cygpath -wa out)" "$(cygpath -wa installer/windows/ArtFreq.iss)"
-          installer="out/ArtFreq-$version-Windows.exe"
-          if [ ! -f "$installer" ]; then
-            echo "::error::$installer was not built."
-            ls -la out
-            exit 1
-          fi
+          for edition in artfreq pro; do
+            defines=("/DAppVersion=$version" "/DBuildDir=$(cygpath -wa build)")
+            if [ "$edition" = pro ]; then defines+=("/DPro"); fi
+            nopathconv "$iscc" "${defines[@]}" "/O$(cygpath -wa out)" "$(cygpath -wa installer/windows/ArtFreq.iss)"
+          done
           ls -l out
-          sha256sum "$installer"
+          for installer in "out/ArtFreq-$version-Windows.exe" "out/ArtFreq-Pro-$version-Windows.exe"; do
+            if [ ! -f "$installer" ]; then
+              echo "::error::$installer was not built."
+              exit 1
+            fi
+            sha256sum "$installer"
+          done
 
-      # Uploaded before it is tested, so a failing installer can be downloaded and looked at.
-      - name: Upload Windows installer
+      # Uploaded before they are tested, so a failing installer can be downloaded and looked at.
+      - name: Upload Windows installers
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
@@ -755,34 +919,142 @@ jobs:
           path: out/*.exe
           if-no-files-found: error
 
-      # Prove it on this machine as an upgrade. First, stand-ins for what an older install leaves
-      # in the VST3 folder: the plug-ins as they were called before 0.4 (FreqArt.vst3 and
-      # "FreqArt FX.vst3") and a file an older ArtFreq.vst3 had that this one does not (on top of
-      # the copies "Test the Windows zip" put there). The silent install must remove all three,
-      # exit with 0, and leave, byte for byte, the bundles that were built and validated (every
-      # file, nothing more), which must pass pluginval where a DAW finds them, with an entry under
-      # Installed apps naming the uninstaller in C:\Program Files\AnyMeans\ArtFreq. Then the
-      # silent uninstall must leave none of the bundles, no uninstaller folder and no entry, and
-      # the activation file untouched (a stand-in for it, unless this runner has a real one).
-      - name: Test the Windows installer
+      # Prove them on this machine. Both installers share one AppId and one uninstaller folder,
+      # so Setup finds whatever either installed: it registers one entry under Installed apps
+      # (named ArtFreq, the latest install's version), replaces the one uninstaller and appends
+      # to its log, and that uninstaller removes every bundle either put there.
+      #
+      # 1. ArtFreq Pro's, as an upgrade. First, stand-ins for what an older install leaves in the
+      #    VST3 folder: the plug-ins as they were called before 0.4 (FreqArt.vst3 and
+      #    "FreqArt FX.vst3") and a file an older ArtFreq.vst3 had that this one does not (on top
+      #    of the copies "Test the Windows zips" put there). The silent install must remove all
+      #    three, exit with 0, and leave, byte for byte, the bundles that were built and validated
+      #    (every file, nothing more), which must pass pluginval where a DAW finds them, with one
+      #    entry under Installed apps naming the uninstaller in C:\Program Files\AnyMeans\ArtFreq.
+      #    Then the silent uninstall must leave none of the bundles, no uninstaller folder and no
+      #    entry, and the activation file untouched (a stand-in for it, unless this runner has a
+      #    real one).
+      # 2. ArtFreq's, from that clean state: the instrument only (identical to the built one), no
+      #    ArtFreq FX, one entry. Then ArtFreq Pro's over it: both bundles, still one entry and one
+      #    uninstaller. One uninstall removes both.
+      # 3. The other way round: ArtFreq's over ArtFreq Pro's replaces the instrument and leaves
+      #    ArtFreq FX; one entry; one uninstall removes both.
+      - name: Test the Windows installers
         if: runner.os == 'Windows'
         shell: bash
-        timeout-minutes: 20
+        timeout-minutes: 25
         run: |
           version=$(sed -n 's/^project(ArtFreq VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-          installer="out/ArtFreq-$version-Windows.exe"
-          test -f "$installer"
+          artfreq_installer="out/ArtFreq-$version-Windows.exe"
+          pro_installer="out/ArtFreq-Pro-$version-Windows.exe"
+          test -f "$artfreq_installer"
+          test -f "$pro_installer"
           vst3="/c/Program Files/Common Files/VST3"
           app="/c/Program Files/AnyMeans/ArtFreq"
           # ArtFreq.iss's AppId (with "_is1", as Inno Setup names the key), in the 64-bit registry.
-          key='HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{8D861029-3188-4297-B978-7DA3D9DD561A}_is1'
+          uninstall_keys='HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
+          key="$uninstall_keys"'\{8D861029-3188-4297-B978-7DA3D9DD561A}_is1'
           licence="/c/ProgramData/AnyMeans/Licenses.json"
           mkdir -p inno-logs
           logs=$(cygpath -wa inno-logs)
           fail() { echo "::error::$*"; exit 1; }
           nopathconv() { MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$@"; }
 
-          # ---- what an upgrade finds ----------------------------------------------------------
+          # run_setup <installer> <log name>: silently; it must exit with 0.
+          run_setup()
+          {
+            local installer="$1" log="$2" status=0
+            echo "Installing: $installer /VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+            nopathconv "./$installer" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/LOG=$logs\\$log.log" || status=$?
+            [ "$status" -eq 0 ] || fail "$installer exited with code $status (its log is printed below)."
+            echo "After installing:"
+            ls -la "$vst3"
+          }
+
+          # check_installed <bundle name> [validate]: byte for byte the bundle that was built.
+          check_installed()
+          {
+            local name="$1" validate="${2:-}"
+            local built="build/${name// /}_artefacts/Release/VST3/$name.vst3"
+            local installed="$vst3/$name.vst3"
+            [ -f "$installed/Contents/x86_64-win/$name.vst3" ] || fail "$name.vst3 was not installed in $vst3."
+            find "$installed" | sort
+            diff -r "$built" "$installed" || fail "The installed $name.vst3 is not the one that was built and validated."
+            if [ "$validate" = validate ]; then
+              "./${{ matrix.pluginval_bin }}" --strictness-level 5 --validate-in-process --validate "$(cygpath -wa "$installed")"
+            fi
+          }
+
+          # check_absent <bundle name>...
+          check_absent()
+          {
+            local name
+            for name in "$@"; do
+              [ ! -e "$vst3/$name.vst3" ] || fail "$name.vst3 is in $vst3 (it should not be)."
+            done
+          }
+
+          # check_entry: one entry under Installed apps, ArtFreq's, naming the one uninstaller.
+          check_entry()
+          {
+            local entry entries uninstaller uninstallers
+            entry=$(nopathconv reg query "$key" /reg:64 | tr -d '\r') || fail "No Installed apps entry: $key"
+            echo "$entry"
+            value() { sed -n "s/^ *$1  *REG_[A-Z_]*  *//p" <<< "$entry"; }
+            [ "$(value DisplayName)" = "ArtFreq" ] || fail "Its DisplayName is not ArtFreq."
+            [ "$(value DisplayVersion)" = "$version" ] || fail "Its DisplayVersion is not $version."
+            [ "$(value Publisher)" = "AnyMeans Audio" ] || fail "Its Publisher is not AnyMeans Audio."
+            uninstaller=$(cygpath -u "$(value UninstallString | tr -d '"')")
+            [ "$uninstaller" = "$app/unins000.exe" ] || fail "The uninstaller is '$uninstaller', not $app/unins000.exe."
+            [ -f "$uninstaller" ] || fail "$uninstaller is missing."
+            # No second entry anywhere under Uninstall with ArtFreq in its data, and no second
+            # uninstaller (unins001.exe) beside the first.
+            entries=$(nopathconv reg query "$uninstall_keys" /s /f ArtFreq /d /reg:64 | tr -d '\r' | grep -c '^HKEY_' || true)
+            [ "$entries" = 1 ] || fail "$entries entries under Installed apps name ArtFreq: one expected."
+            uninstallers=$(cd "$app" && ls -1 unins*.exe | tr '\n' ' ')
+            [ "$uninstallers" = "unins000.exe " ] || fail "The uninstaller's folder holds $uninstallers(one unins000.exe expected)."
+            [ -f "$app/EULA.txt" ] && [ -f "$app/PRIVACY.txt" ] || fail "EULA.txt or PRIVACY.txt is missing beside the uninstaller."
+          }
+
+          # uninstall <log name>: the one uninstaller, silently; nothing of ArtFreq may stay but
+          # the activation.
+          uninstall()
+          {
+            local log="$1" uninstaller="$app/unins000.exe" made_licence=false licence_sum status=0
+            if [ ! -e "$licence" ]; then
+              mkdir -p "$(dirname "$licence")"
+              echo '{"stand-in": "the uninstaller must not delete this file"}' > "$licence"
+              made_licence=true
+            fi
+            licence_sum=$(sha256sum < "$licence")
+            echo "Uninstalling: $uninstaller /VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+            nopathconv "$uninstaller" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/LOG=$logs\\$log.log" || status=$?
+            [ "$status" -eq 0 ] || fail "The uninstaller exited with code $status (its log is printed below)."
+            # A copy of the uninstaller in TEMP does the work, and deletes unins000.exe and its
+            # folder after the original has returned: give it a minute.
+            for _ in $(seq 1 60); do
+              [ -e "$app" ] || break
+              sleep 1
+            done
+            [ ! -e "$app" ] || { ls -la "$app"; fail "The uninstaller's folder $app is still there a minute after uninstalling."; }
+            echo "After uninstalling:"
+            ls -la "$vst3"
+            check_absent "ArtFreq" "ArtFreq FX" "FreqArt" "FreqArt FX"
+            if nopathconv reg query "$key" /reg:64 > /dev/null 2>&1; then
+              fail "The Installed apps entry is still there after uninstalling: $key"
+            fi
+            { [ -f "$licence" ] && [ "$(sha256sum < "$licence")" = "$licence_sum" ]; } \
+              || fail "The uninstaller deleted or changed $licence (the activation must stay)."
+            if [ "$made_licence" = true ]; then
+              rm -f "$licence"
+              rmdir "$(dirname "$licence")" 2> /dev/null || true
+            fi
+            if [ -d "/c/Program Files/AnyMeans" ] && [ -z "$(ls -A "/c/Program Files/AnyMeans")" ]; then
+              echo "::warning::The uninstaller left an empty C:\\Program Files\\AnyMeans folder."
+            fi
+          }
+
+          # ---- 1. ArtFreq Pro's installer, as an upgrade --------------------------------------
           mkdir -p "$vst3/FreqArt.vst3/Contents/x86_64-win" "$vst3/FreqArt FX.vst3/Contents/x86_64-win" \
                    "$vst3/ArtFreq.vst3/Contents/x86_64-win" \
             || fail "Cannot write to $vst3: this test needs a runner with administrator rights."
@@ -792,80 +1064,36 @@ jobs:
           echo "stale" > "$stale"
           echo "Before installing:"
           ls -la "$vst3"
-
-          # ---- install ------------------------------------------------------------------------
-          echo "Installing: $installer /VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
-          status=0
-          nopathconv "./$installer" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/LOG=$logs\\install.log" || status=$?
-          [ "$status" -eq 0 ] || fail "The installer exited with code $status (its log is printed below)."
-          echo "After installing:"
-          ls -la "$vst3"
-          [ ! -e "$vst3/FreqArt.vst3" ] || fail "The installer left the old FreqArt.vst3 in $vst3."
-          [ ! -e "$vst3/FreqArt FX.vst3" ] || fail "The installer left the old FreqArt FX.vst3 in $vst3."
+          run_setup "$pro_installer" pro-install
+          check_absent "FreqArt" "FreqArt FX"
           [ ! -e "$stale" ] || fail "The installer left a stale file inside ArtFreq.vst3: $stale"
-          check_installed()
-          {
-            local target="$1" name="$2"
-            local built="build/${target}_artefacts/Release/VST3/$name.vst3"
-            local installed="$vst3/$name.vst3"
-            [ -f "$installed/Contents/x86_64-win/$name.vst3" ] || fail "$name.vst3 was not installed in $vst3."
-            find "$installed" | sort
-            diff -r "$built" "$installed" || fail "The installed $name.vst3 is not the one that was built and validated."
-            "./${{ matrix.pluginval_bin }}" --strictness-level 5 --validate-in-process --validate "$(cygpath -wa "$installed")"
-          }
-          check_installed ArtFreq "ArtFreq"
-          check_installed ArtFreqFX "ArtFreq FX"
+          check_installed "ArtFreq" validate
+          check_installed "ArtFreq FX" validate
+          check_entry
+          uninstall pro-uninstall
 
-          # ---- its entry under Installed apps, and the uninstaller it names ------------------
-          entry=$(nopathconv reg query "$key" /reg:64 | tr -d '\r') || fail "No Installed apps entry: $key"
-          echo "$entry"
-          value() { sed -n "s/^ *$1  *REG_[A-Z_]*  *//p" <<< "$entry"; }
-          [ "$(value DisplayName)" = "ArtFreq" ] || fail "Its DisplayName is not ArtFreq."
-          [ "$(value DisplayVersion)" = "$version" ] || fail "Its DisplayVersion is not $version."
-          [ "$(value Publisher)" = "AnyMeans Audio" ] || fail "Its Publisher is not AnyMeans Audio."
-          uninstaller=$(cygpath -u "$(value UninstallString | tr -d '"')")
-          [ "$uninstaller" = "$app/unins000.exe" ] || fail "The uninstaller is '$uninstaller', not $app/unins000.exe."
-          [ -f "$uninstaller" ] || fail "$uninstaller is missing."
+          # ---- 2. ArtFreq's installer, then ArtFreq Pro's over it ------------------------------
+          check_absent "ArtFreq" "ArtFreq FX"
+          run_setup "$artfreq_installer" artfreq-install
+          check_installed "ArtFreq"
+          check_absent "ArtFreq FX"
+          check_entry
+          run_setup "$pro_installer" pro-over-artfreq
+          check_installed "ArtFreq"
+          check_installed "ArtFreq FX"
+          check_entry
+          uninstall artfreq-then-pro-uninstall
 
-          # ---- uninstall ----------------------------------------------------------------------
-          made_licence=false
-          if [ ! -e "$licence" ]; then
-            mkdir -p "$(dirname "$licence")"
-            echo '{"stand-in": "the uninstaller must not delete this file"}' > "$licence"
-            made_licence=true
-          fi
-          licence_sum=$(sha256sum < "$licence")
-          echo "Uninstalling: $uninstaller /VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
-          status=0
-          nopathconv "$uninstaller" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/LOG=$logs\\uninstall.log" || status=$?
-          [ "$status" -eq 0 ] || fail "The uninstaller exited with code $status (its log is printed below)."
-          # A copy of the uninstaller in TEMP does the work, and deletes unins000.exe and its folder
-          # after the original has returned: give it a minute.
-          for _ in $(seq 1 60); do
-            [ -e "$app" ] || break
-            sleep 1
-          done
-          [ ! -e "$app" ] || { ls -la "$app"; fail "The uninstaller's folder $app is still there a minute after uninstalling."; }
-          echo "After uninstalling:"
-          ls -la "$vst3"
-          for name in "ArtFreq" "ArtFreq FX" "FreqArt" "FreqArt FX"; do
-            [ ! -e "$vst3/$name.vst3" ] || fail "$name.vst3 is still in $vst3 after uninstalling."
-          done
-          if nopathconv reg query "$key" /reg:64 > /dev/null 2>&1; then
-            fail "The Installed apps entry is still there after uninstalling: $key"
-          fi
-          { [ -f "$licence" ] && [ "$(sha256sum < "$licence")" = "$licence_sum" ]; } \
-            || fail "The uninstaller deleted or changed $licence (the activation must stay)."
-          if [ "$made_licence" = true ]; then
-            rm -f "$licence"
-            rmdir "$(dirname "$licence")" 2> /dev/null || true
-          fi
-          if [ -d "/c/Program Files/AnyMeans" ] && [ -z "$(ls -A "/c/Program Files/AnyMeans")" ]; then
-            echo "::warning::The uninstaller left an empty C:\\Program Files\\AnyMeans folder."
-          fi
-          echo "The Windows installer installed, upgraded and uninstalled as it should."
+          # ---- 3. ArtFreq's over ArtFreq Pro's ------------------------------------------------
+          run_setup "$pro_installer" pro-again
+          run_setup "$artfreq_installer" artfreq-over-pro
+          check_installed "ArtFreq"
+          check_installed "ArtFreq FX"
+          check_entry
+          uninstall pro-then-artfreq-uninstall
+          echo "The Windows installers installed, upgraded each other and uninstalled as they should."
 
-      - name: Show the Windows installer's logs
+      - name: Show the Windows installers' logs
         if: ${{ failure() && runner.os == 'Windows' }}
         shell: bash
         run: |
@@ -895,8 +1123,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The plug-in zips and the installers only (not the interface snapshots): the macOS pkg
-      # and the Windows exe, both from the ArtFreq-Installer-* artifacts.
+      # The plug-in zips and the installers only (not the interface snapshots): ArtFreq's and
+      # ArtFreq Pro's zip from each ArtFreq-VST3-* artifact, and their macOS pkgs and Windows exes
+      # from the ArtFreq-Installer-* artifacts.
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -921,8 +1150,10 @@ jobs:
           ls -l dist
           # Every platform's downloads must be here: the clean-up below takes off the release
           # whatever this build did not make.
-          for expected in "ArtFreq-$version-macOS.pkg" "ArtFreq-VST3-macOS.zip" \
-                          "ArtFreq-$version-Windows.exe" "ArtFreq-VST3-Windows.zip"; do
+          for expected in "ArtFreq-$version-macOS.pkg" "ArtFreq-Pro-$version-macOS.pkg" \
+                          "ArtFreq-VST3-macOS.zip" "ArtFreq-Pro-VST3-macOS.zip" \
+                          "ArtFreq-$version-Windows.exe" "ArtFreq-Pro-$version-Windows.exe" \
+                          "ArtFreq-VST3-Windows.zip" "ArtFreq-Pro-VST3-Windows.zip"; do
             if [ ! -f "dist/$expected" ]; then
               echo "::error::dist/$expected is missing: nothing is published."
               exit 1
@@ -932,16 +1163,19 @@ jobs:
           cat > notes.md <<EOF
           ArtFreq $version by AnyMeans Audio, built from commit ${GITHUB_SHA::7}. Turns text, pictures and brush strokes into sound whose spectrogram shows them, as two VST3 plug-ins from the same code: **ArtFreq**, an instrument for MIDI / instrument tracks that plays the drawing, and **ArtFreq FX**, an audio effect for audio tracks, buses and the master that carves the drawing into the song (Carve), keeps only it (Stencil), plays it in a hole carved for it (Carve + Draw) or plays it on top (Draw).
 
-          **macOS** (10.15 or later, Apple Silicon and Intel): download \`ArtFreq-$version-macOS.pkg\` and open it. It is signed with AnyMeans' Apple Developer ID and notarised by Apple, so it opens with a double-click. It installs \`ArtFreq.vst3\` and \`ArtFreq FX.vst3\` into \`/Library/Audio/Plug-Ins/VST3\`, and their Audio Units for Logic Pro and GarageBand (\`ArtFreq.component\`, \`ArtFreq FX.component\`) into \`/Library/Audio/Plug-Ins/Components\`. Or by hand: unzip \`ArtFreq-VST3-macOS.zip\` and copy both into \`~/Library/Audio/Plug-Ins/VST3\` (signed and notarised too).
+          **Two downloads per system, one per product: take the one for what you bought.** **ArtFreq** (the instrument) is \`ArtFreq-$version-macOS.pkg\` / \`ArtFreq-$version-Windows.exe\`; **ArtFreq Pro** (ArtFreq and ArtFreq FX) is \`ArtFreq-Pro-$version-macOS.pkg\` / \`ArtFreq-Pro-$version-Windows.exe\`. The ArtFreq Pro installer installs ArtFreq too, and either one updates what the other installed.
 
-          **Windows** (10 or 11, 64-bit): download \`ArtFreq-$version-Windows.exe\` and run it. It is not code-signed, so your browser may warn that it is not commonly downloaded (keep it; in Edge: **...** > **Keep**, then **Show more** > **Keep anyway**), and Windows SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**. It installs \`ArtFreq.vst3\` and \`ArtFreq FX.vst3\` into \`C:\Program Files\Common Files\VST3\` (replacing any earlier ArtFreq, or FreqArt, there) and can be removed again under **Settings > Apps**. Or by hand: right-click \`ArtFreq-VST3-Windows.zip\`, choose **Extract All**, close your DAW and copy both folders into \`C:\Program Files\Common Files\VST3\` (\`How to install.txt\` in the zip says how). **Ableton Live** finds them only with **Use VST3 Plug-In System Folders** on (Preferences > Plug-ins; Settings > Plug-ins in Live 12), then **Rescan**.
+          **macOS** (10.15 or later, Apple Silicon and Intel): download your installer and open it. Both are signed with AnyMeans' Apple Developer ID and notarised by Apple, so they open with a double-click. ArtFreq's installs \`ArtFreq.vst3\` into \`/Library/Audio/Plug-Ins/VST3\` and its Audio Unit for Logic Pro and GarageBand, \`ArtFreq.component\`, into \`/Library/Audio/Plug-Ins/Components\`; ArtFreq Pro's installs those and \`ArtFreq FX.vst3\` and \`ArtFreq FX.component\` beside them. Or by hand: unzip \`ArtFreq-VST3-macOS.zip\` (ArtFreq) or \`ArtFreq-Pro-VST3-macOS.zip\` (ArtFreq Pro) and copy the \`.vst3\` folders in it into \`~/Library/Audio/Plug-Ins/VST3\` (signed and notarised too).
 
-          Then rescan plug-ins in your DAW: ArtFreq is listed under instruments, ArtFreq FX under audio effects (in Logic Pro: AU Instruments > AnyMeans, and Audio Units > AnyMeans in an audio track's or the output's effect slots). Put ArtFreq on an instrument track, or ArtFreq FX on an audio track or the master, open a spectrogram after it (MiniMeters: Spectrogram, log scale, 20 Hz to 20 kHz) and press play. The first time, the plug-in's window asks for the key from your purchase email (once per computer; an ArtFreq Pro key activates both plug-ins).
+          **Windows** (10 or 11, 64-bit): download your installer and run it. The installers are not code-signed, so your browser may warn that the file is not commonly downloaded (keep it; in Edge: **...** > **Keep**, then **Show more** > **Keep anyway**), and Windows SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**. ArtFreq's installs \`ArtFreq.vst3\`, ArtFreq Pro's \`ArtFreq.vst3\` and \`ArtFreq FX.vst3\`, into \`C:\Program Files\Common Files\VST3\` (replacing any earlier ArtFreq, or FreqArt, there); either is removed again under **Settings > Apps** > **ArtFreq**. Or by hand: right-click \`ArtFreq-VST3-Windows.zip\` (ArtFreq) or \`ArtFreq-Pro-VST3-Windows.zip\` (ArtFreq Pro), choose **Extract All**, close your DAW and copy the \`.vst3\` folders into \`C:\Program Files\Common Files\VST3\` (\`How to install.txt\` in the zip says how). **Ableton Live** finds them only with **Use VST3 Plug-In System Folders** on (Preferences > Plug-ins; Settings > Plug-ins in Live 12), then **Rescan**.
+
+          Then rescan plug-ins in your DAW: ArtFreq is listed under instruments, ArtFreq FX under audio effects (in Logic Pro: AU Instruments > AnyMeans, and Audio Units > AnyMeans in an audio track's or the output's effect slots). Put ArtFreq on an instrument track, or ArtFreq FX on an audio track or the master, open a spectrogram after it (MiniMeters: Spectrogram, log scale, 20 Hz to 20 kHz) and press play. The first time, the plug-in's window asks for the key from your purchase email (once per computer; an ArtFreq Pro key activates both plug-ins). Every zip also holds the End User Licence Agreement and the privacy policy (\`EULA.txt\`, \`PRIVACY.txt\`).
 
           **1.0.1**
           - The plug-ins reach the AnyMeans store at its own address, store.anymeansaudio.com, for activation, deactivation and the update check.
           - The update notice shows its Download button only when the store names an installer for your system.
           - ArtFreq is now proprietary software from AnyMeans Audio: both installers show the End User Licence Agreement and the privacy policy, and install them. A key activates one computer at a time (deactivate in Settings > Licence to move).
+          - **Two installers per system**, one per product: ArtFreq's installs the instrument, ArtFreq Pro's ArtFreq and ArtFreq FX (and the zips likewise). The update notice in ArtFreq points an ArtFreq Pro key's owner at the ArtFreq Pro download.
 
           **1.0** (the first full release)
           - **Logic Pro and GarageBand ask to save** a project after you change the drawing (the Audio Units now tell the host, as the VST3s always did).

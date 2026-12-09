@@ -135,6 +135,18 @@ void UpdateChecker::begin()
     if (! settings.isCheckingEnabled())
         return;
 
+    // The product to ask about, decided now (ArtFreq's depends on the key it is activated with).
+    if (chooseProductId != nullptr)
+    {
+        const auto chosen = chooseProductId();
+
+        if (chosen.isNotEmpty() && chosen != product.id)
+        {
+            product.id = chosen;
+            setNotice (std::nullopt);   // a notice about the other product's version is not this one's
+        }
+    }
+
     // What an earlier check found shows at once, whether or not it is time to ask again.
     const auto state = settings.read (product.id);
 

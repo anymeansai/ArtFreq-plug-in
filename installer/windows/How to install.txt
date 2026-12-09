@@ -1,14 +1,20 @@
-ArtFreq and ArtFreq FX for Windows
-by AnyMeans
+ArtFreq and ArtFreq Pro for Windows
+by AnyMeans Audio
 
-Two VST3 plug-ins for 64-bit DAWs on Windows 10 and 11.
+VST3 plug-ins for 64-bit DAWs on Windows 10 and 11. This zip is one of two:
 
-The easy way is the installer, ArtFreq-<version>-Windows.exe, from the same
-download page as this zip: run it and it puts both plug-ins in place (and
-replaces older copies). The installer is not code-signed, so Windows may say
-"Windows protected your PC": click More info, then Run anyway.
+- ArtFreq-VST3-Windows.zip (ArtFreq) holds ArtFreq.vst3, the instrument.
+- ArtFreq-Pro-VST3-Windows.zip (ArtFreq Pro) holds ArtFreq.vst3 and
+  ArtFreq FX.vst3, the audio effect.
 
-This zip is the manual way: you copy two folders by hand.
+Use the one for what you bought. The easy way is the installer for it, from
+the same download page as this zip: ArtFreq-<version>-Windows.exe for
+ArtFreq, ArtFreq-Pro-<version>-Windows.exe for ArtFreq Pro. Run it and it
+puts the plug-ins in place (and replaces older copies). The installers are
+not code-signed, so Windows may say "Windows protected your PC": click More
+info, then Run anyway.
+
+This zip is the manual way: you copy the .vst3 folders by hand.
 
 1. Close your DAW.
 
@@ -16,14 +22,15 @@ This zip is the manual way: you copy two folders by hand.
    Extract. (Double-clicking a zip only shows what is inside it; nothing can
    be installed from there.)
 
-3. Copy the two extracted folders ArtFreq.vst3 and ArtFreq FX.vst3 into
+3. Copy each extracted .vst3 folder (ArtFreq.vst3, and in ArtFreq Pro's zip
+   also ArtFreq FX.vst3) into
 
        C:\Program Files\Common Files\VST3
 
-   (delete any older ArtFreq.vst3, ArtFreq FX.vst3, FreqArt.vst3 or
-   FreqArt FX.vst3 there first). Windows asks for permission to copy there:
-   click Continue. Copy each .vst3 folder whole; do not open it or move what
-   is inside.
+   (delete any older copy of it there first: ArtFreq.vst3 or FreqArt.vst3,
+   ArtFreq FX.vst3 or FreqArt FX.vst3). Windows asks for permission to copy
+   there: click Continue. Copy each .vst3 folder whole; do not open it or
+   move what is inside.
 
 4. Open your DAW and rescan plug-ins (in its plug-in settings).
    Ableton Live: Preferences > Plug-ins > Use VST3 Plug-In System Folders: On,
@@ -37,6 +44,10 @@ This zip is the manual way: you copy two folders by hand.
    key works on one computer at a time); an ArtFreq Pro key activates both
    plug-ins.
 
-To remove them, delete the two folders from the VST3 folder again.
+To remove them, delete the .vst3 folders from the VST3 folder again.
+
+EULA.txt and PRIVACY.txt in this zip are AnyMeans Audio's End User Licence
+Agreement and privacy policy: by installing or using the plug-ins you agree
+to the EULA.
 
 Support: support@anymeansaudio.com
