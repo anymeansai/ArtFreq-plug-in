@@ -2544,8 +2544,13 @@ void checkEffect (const juce::File& outputDir, float pixelScale)
                "the settings fit in the window with room around them");
         checkNoOverlap (*settings, "the settings");
         check (shown ("scale") && shown ("range-low") && shown ("slope") && shown ("window-size") && shown ("reset-drawing")
-                   && shown ("trigger") && shown ("start-at") && shown ("tempo-source"),
-               "the settings hold the analyser match, the window size, Trigger, Start and Tempo");
+                   && shown ("trigger") && shown ("start-at") && shown ("tempo-source") && shown ("update-check"),
+               "the settings hold the analyser match, the window size, Trigger, Start, Tempo and Check for updates");
+
+        // The update switch sits in the title row, beside the window size, clear of the title.
+        if (auto* updates = findComponentWithId (*settings, "update-check"))
+            check (updates->getBottom() <= findComponentWithId (*settings, "window-size")->getBottom() && updates->getX() >= 130,
+                   "Check for updates sits in the title row, clear of the title (" + updates->getBounds().toString() + ")");
         check (! shown ("start-bar") && ! shown ("bpm"), "On play has no bar to set, and the DAW's tempo no field (nothing is greyed)");
         save ("settings", pixelScale);
 
@@ -4513,6 +4518,25 @@ int main (int argc, char* argv[])
 
         // ---- panels -------------------------------------------------------------------------------
         editor->showSettings (true);
+
+        if (auto* panel = findComponentWithId (*editor, "settings-panel"))
+        {
+            checkNoOverlap (*panel, "the settings");
+            auto* updates = find<ui::SegmentedControl> (*editor, "update-check");
+            check (updates != nullptr && updates->isVisible() && panel->getLocalBounds().contains (updates->getBounds())
+                       && updates->getSelectedIndex() == 0,
+                   "the settings have Check for updates, on");
+
+            // Off (the snapshot tool has no settings file: nothing is written).
+            if (updates != nullptr)
+            {
+                clickOn (*updates, updates->getSegmentBounds (1).getCentre());
+                check (updates->getSelectedIndex() == 1, "Check for updates: Off");
+                save ("settings-updates-off", pixelScale);
+                clickOn (*updates, updates->getSegmentBounds (0).getCentre());
+            }
+        }
+
         save ("settings", pixelScale);
 
         if (auto* reset = find<juce::Button> (*editor, "reset-drawing"))

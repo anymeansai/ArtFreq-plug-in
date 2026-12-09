@@ -14,7 +14,9 @@
 
 #include "PluginProcessor.h"
 #include "ui/Editor.h"
+#include "ui/ShellPanels.h"
 #include "ui/UpdateNotice.h"
+#include "ui/Widgets.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -237,9 +239,81 @@ void checkClosingDuringARequest (Variant variant)
     CHECK (testwait::pumpPosted());
 }
 
+juce::MouseEvent mouseEventAt (juce::Component& c, juce::Point<float> position, juce::ModifierKeys mods)
+{
+    const auto time = juce::Time::getCurrentTime();
+    return { juce::Desktop::getInstance().getMainMouseSource(), position, mods, juce::MouseInputSource::defaultPressure,
+             0.0f, 0.0f, 0.0f, 0.0f, &c, &c, time, position, time, 1, false };
+}
+
+/** Clicks segment `index` of the Settings panel's "Check for updates" switch, as the mouse does. */
+void clickUpdateSwitch (const Instance& instance, int index)
+{
+    auto* control = dynamic_cast<ui::SegmentedControl*> (findComponent (*instance.editor, "update-check"));
+
+    if (control == nullptr)
+    {
+        CHECK (false);
+        return;
+    }
+
+    const auto at = control->getSegmentBounds (index).toFloat().getCentre();
+    control->mouseDown (mouseEventAt (*control, at, juce::ModifierKeys::leftButtonModifier));
+    control->mouseUp (mouseEventAt (*control, at, {}));
+}
+
+/** "Check for updates" in Settings: Off is written to the settings file (both plug-ins share it),
+    the notice goes and no request is made from then on, in this window or a new one; On again lets
+    the next check run (at most once a day, as always). */
+void checkTheSwitch (Variant variant)
+{
+    const ScopedTestUpdates updates;
+    updates.fetcher->answer (replyFor ("99.1.0"));
+
+    Instance instance (variant);
+    CHECK_EVENTUALLY (instance.noticeShown());
+    CHECK (updates.fetcher->getNumRequests() == 1);
+
+    instance.editor->showSettings (true);
+    CHECK (isShown (*instance.editor, "update-check"));
+
+    auto* panel = dynamic_cast<ui::shell::SettingsPanel*> (findComponent (*instance.editor, "settings-panel"));
+    CHECK (panel != nullptr && panel->isUpdateCheckOn());
+
+    // Off: written, and the notice goes at once.
+    clickUpdateSwitch (instance, 1);
+    CHECK (panel != nullptr && ! panel->isUpdateCheckOn());
+    CHECK (! updates.settings().isCheckingEnabled());
+    CHECK (updates.settings().getFile().loadFileAsString().contains ("checkForUpdates"));
+    CHECK_EVENTUALLY (! instance.noticeShown());
+
+    // A day later, in a new window: no request, no notice; the switch shows Off.
+    updates.advance (dayAndAnHourMs);
+    instance.openEditor();
+    testwait::pumpUntil ([] { return false; }, 300);   // well past the check's start (20 ms here)
+    CHECK (updates.fetcher->getNumRequests() == 1 && ! instance.noticeShown());
+
+    instance.editor->showSettings (true);
+    panel = dynamic_cast<ui::shell::SettingsPanel*> (findComponent (*instance.editor, "settings-panel"));
+    CHECK (panel != nullptr && ! panel->isUpdateCheckOn());
+
+    // On again: the next check runs (it is more than a day since the last one).
+    updates.fetcher->answer (replyFor ("99.2.0"));
+    clickUpdateSwitch (instance, 0);
+    CHECK (updates.settings().isCheckingEnabled());
+    CHECK_EVENTUALLY (updates.fetcher->getNumRequests() == 2);
+    CHECK_EVENTUALLY (instance.noticeShown());
+}
+
 } // namespace
 
 //==============================================================================
+ARTFREQ_TEST (uiUpdateCheckSwitchInSettings)
+{
+    checkTheSwitch (Variant::instrument);
+    checkTheSwitch (Variant::effect);
+}
+
 ARTFREQ_TEST (uiUpdateNoticeInArtFreq)                 { checkNoticeIn (Variant::instrument); }
 ARTFREQ_TEST (uiUpdateNoticeInArtFreqFx)               { checkNoticeIn (Variant::effect); }
 ARTFREQ_TEST (uiUpdateNoNoticeForOlderOrSameVersion)

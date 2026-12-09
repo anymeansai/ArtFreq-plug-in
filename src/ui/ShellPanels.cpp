@@ -213,6 +213,21 @@ SettingsPanel::SettingsPanel (ArtFreqProcessor& p)
     addChildComponent (cancelButton);
     addChildComponent (confirmButton);
 
+    // The daily update check (README, "Updates"): on unless turned off here.
+    auto updates = std::make_unique<TippedChoice> (juce::StringArray { "On", "Off" });
+    updates->setTooltip ("Once a day, ask the AnyMeans store whether a newer version is out (only the product is "
+                         "sent). Off: never ask");
+    updateCheck = std::move (updates);
+    updateCheck->setTitle ("Check for updates");
+    updateCheck->setComponentID ("update-check");
+    updateCheck->setSelectedIndex (0, juce::dontSendNotification);
+    updateCheck->onChange = [this] (int index)
+    {
+        if (onUpdateCheckChosen != nullptr)
+            onUpdateCheckChosen (index == 0);
+    };
+    addAndMakeVisible (*updateCheck);
+
     // ArtFreq FX: the timing that the instrument keeps in its footer.
     if (effect)
     {
@@ -305,6 +320,16 @@ void SettingsPanel::setCurrentWindowScale (float current)
     windowSize.setSelectedIndex (index, juce::dontSendNotification);
 }
 
+void SettingsPanel::setUpdateCheckOn (bool on)
+{
+    updateCheck->setSelectedIndex (on ? 0 : 1, juce::dontSendNotification);
+}
+
+bool SettingsPanel::isUpdateCheckOn() const
+{
+    return updateCheck->getSelectedIndex() == 0;
+}
+
 void SettingsPanel::cancelReset()
 {
     showResetConfirmation (false);
@@ -390,6 +415,9 @@ void SettingsPanel::paint (juce::Graphics& g)
 
     if (! windowCaptionArea.isEmpty())
         drawCaps (g, "Window", windowCaptionArea, juce::Justification::centredRight, theme::textDim);
+
+    if (! updatesCaptionArea.isEmpty())
+        drawCaps (g, "Updates", updatesCaptionArea, juce::Justification::centredRight, theme::textDim);
 
     if (effect)
     {
@@ -536,6 +564,11 @@ void SettingsPanel::resized()
         windowSize.setBounds (closeButton.getX() - 16 - sizeWidth, (titleHeight - sizeHeight) / 2, sizeWidth, sizeHeight);
         windowCaptionArea = { windowSize.getX() - 72, windowSize.getY(), 64, sizeHeight };
 
+        // The update check beside it (the columns have no room for a third section).
+        constexpr int updatesWidth = 96;
+        updateCheck->setBounds (windowCaptionArea.getX() - 12 - updatesWidth, windowSize.getY(), updatesWidth, sizeHeight);
+        updatesCaptionArea = { updateCheck->getX() - 72, windowSize.getY(), 64, sizeHeight };
+
         caption ("Playing", x, y);
 
         rows.push_back ({ "Trigger", y, x });
@@ -564,6 +597,12 @@ void SettingsPanel::resized()
         caption ("Window", x, y);
         rows.push_back ({ "Size", y, x });
         windowSize.setBounds (controlX, y, controlWidth, h);
+        y += h + 12;
+
+        updatesCaptionArea = {};
+        caption ("Updates", x, y);
+        rows.push_back ({ "Check", y, x });
+        updateCheck->setBounds (controlX, y, 120, h);
         y += h;
     }
 

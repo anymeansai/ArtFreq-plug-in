@@ -88,6 +88,16 @@ public:
     /** The x: the notice goes, and this version is remembered as dismissed (a newer one shows). */
     void dismiss();
 
+    /** The "Check for updates" switch in Settings, as the settings file has it (on unless it was
+        turned off; both plug-ins and every instance share it). */
+    bool isCheckingEnabled() const;
+
+    /** The switch: written to the settings file. Off: a request on its way is stopped (its answer
+        is not used), the notice goes, and no check is made from then on. On: a check is made a
+        moment later, as when the window opens (at most once a day, as always). False if the
+        settings file could not be written. */
+    bool setCheckingEnabled (bool enabled);
+
     /** True from the start of a request until its answer has been dealt with. */
     bool isRequestInProgress() const noexcept   { return requestInProgress; }
 

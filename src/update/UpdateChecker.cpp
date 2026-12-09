@@ -236,6 +236,38 @@ void UpdateChecker::setNotice (std::optional<Notice> newNotice)
         onNoticeChanged();
 }
 
+bool UpdateChecker::isCheckingEnabled() const
+{
+    return Settings (environment.settingsFile).isCheckingEnabled();
+}
+
+bool UpdateChecker::setCheckingEnabled (bool enabled)
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+
+    const auto written = Settings (environment.settingsFile).setCheckingEnabled (enabled);
+
+    if (enabled)
+    {
+        start();
+        return written;
+    }
+
+    stopTimer();
+
+    // A request on its way is stopped; its thread then ends at once, and its answer (if it got
+    // one before the stop) is not used: the thread posts nothing once it is cancelled.
+    if (cancel != nullptr)
+        cancel->cancel();
+
+    if (worker.joinable())
+        worker.join();
+
+    requestInProgress = false;
+    setNotice (std::nullopt);
+    return written;
+}
+
 void UpdateChecker::openDownload()
 {
     if (notice.has_value() && isWebUrl (notice->url))

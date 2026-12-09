@@ -1529,7 +1529,10 @@ the checker gone. So closing a window or unloading the plug-in mid-request waits
 
 **Off.** `ARTFREQ_NO_UPDATE_CHECK=1` in the environment: no check, no notice, nothing written
 (CI sets it for the whole build job, as pluginval opens the editors). `checkForUpdates` = `0` in
-the settings file does the same (there is no switch in the window yet).
+the settings file does the same; **Settings > Updates: Check** (ArtFreq FX: Updates, in the
+Settings title row) writes it (`UpdateChecker::setCheckingEnabled`): Off also stops a request on
+its way and takes the notice away; On again makes a check a moment later (still at most once a
+day). The panel reads the file each time it opens, as the other plug-in may have changed it.
 
 **The settings file** (`Settings`): the plug-ins' own, per user, one file for both, a
 `juce::PropertiesFile` (XML) at `<user application data>/AnyMeans/ArtFreq/Settings.settings`:

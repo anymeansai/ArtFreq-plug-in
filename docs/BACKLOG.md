@@ -6,7 +6,7 @@ Collected with the customer; to be done together in one release.
 
 **Status: done.** Built to the product owner's later spec rather than the notes below: the store's version endpoint
 (`/api/version?product=<id>`, not a `version.json`), a 5 s timeout, a notice in the editor rather than a header badge, a
-dismissal per version, and an off switch in the settings file and the environment (no switch in the window yet). Code:
+dismissal per version, and an off switch in the settings file and the environment, and a "Check for updates" switch in Settings. Code:
 `src/update/` (`UpdateCheck.h`, `UpdateChecker.h`) and `src/ui/UpdateNotice.h`; see DESIGN.md, "Update check", and
 README, "Updates". The notes below are kept as they were.
 

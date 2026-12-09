@@ -83,6 +83,13 @@ public:
     std::function<void()> onActivateWanted;
     std::function<void (const anymeans::license::LicenseManager::Result&)> onDeactivated;
 
+    /** "Check for updates" (On | Off): what the settings file says (the editor sets it when the
+        panel opens), and the user's choice (true: on). ArtFreq's sits in its own section,
+        ArtFreq FX's in the title row, beside the window size. */
+    void setUpdateCheckOn (bool on);
+    bool isUpdateCheckOn() const;
+    std::function<void (bool)> onUpdateCheckChosen;
+
     /** The height the content needs changed (the Licence card asks or says something). */
     std::function<void()> onIdealHeightChanged;
 
@@ -111,6 +118,7 @@ private:
     ShellButton confirmButton { "Reset", ShellButton::Kind::danger };
     std::unique_ptr<ChoiceSegments> scaleAttachment, slopeAttachment, fftAttachment;
     std::unique_ptr<LicenceCard> licence;
+    std::unique_ptr<SegmentedControl> updateCheck;
     bool confirmingReset = false;
     bool drawingResettable = true;
     int idealHeight = 456;
@@ -134,7 +142,8 @@ private:
     std::vector<Row> rows;
     std::vector<Row> sectionCaptions;
     std::vector<int> dividers;
-    juce::Rectangle<int> noteArea, slopeUnitArea, rangeDashArea, levelsDashArea, confirmTextArea, windowCaptionArea;
+    juce::Rectangle<int> noteArea, slopeUnitArea, rangeDashArea, levelsDashArea, confirmTextArea, windowCaptionArea,
+                          updatesCaptionArea;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SettingsPanel)
 };

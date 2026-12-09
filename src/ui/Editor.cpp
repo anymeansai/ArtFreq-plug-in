@@ -312,6 +312,7 @@ namespace
             updateNotice.onDownload = [this] { updates.openDownload(); };
             updateNotice.onDismiss = [this] { updates.dismiss(); };
             updates.onNoticeChanged = [this] { updateUpdateNotice(); };
+            settings.onUpdateCheckChosen = [this] (bool on) { updates.setCheckingEnabled (on); };
 
             // Tooltips open inside the interface, so they scale with it. Created last: on top.
             tooltips = std::make_unique<juce::TooltipWindow> (this, 700);
@@ -612,6 +613,8 @@ namespace
                 if (getWindowScale != nullptr)
                     settings.setCurrentWindowScale (getWindowScale());
 
+                // As the settings file has it now (the other plug-in may have changed it).
+                settings.setUpdateCheckOn (updates.isCheckingEnabled());
                 settings.refresh();
             }
 
