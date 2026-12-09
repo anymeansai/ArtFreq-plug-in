@@ -1189,6 +1189,11 @@ ARTFREQ_TEST (licenseDeactivationRemovesOnlyWhatTheServerFreed)
         { [] (FakeServer& s) { s.reply (deactivateUnknownKey); },     Outcome::deactivated, true, unknown },
         { [] (FakeServer& s) { s.reply (deactivateInvalidKey); },     Outcome::refused, false,
           utf8 ("That license key isn't valid \xe2\x80\x94" " check for typos and try again.") + supportLine + kept },
+        // The server's limit on moving a key (so one key cannot unlock any number of computers by
+        // restoring the licence file after each deactivation): refused, the support address said
+        // once, and the computer stays activated.
+        { [] (FakeServer& s) { s.reply (deactivateLimitReached); },   Outcome::refused, false,
+          "This key has been moved too often this month. Write to support@anymeansaudio.com." + kept },
         { [] (FakeServer& s) { s.reply (deactivateNotJson); },        Outcome::serverError, false, serverErrorText (400) + kept },
         { [] (FakeServer& s) { s.reply (cloudflare502); },            Outcome::serverError, false, serverErrorText (502) + kept },
         { [] (FakeServer& s) { s.reply (rateLimited); },              Outcome::serverError, false, serverErrorText (429) + kept },

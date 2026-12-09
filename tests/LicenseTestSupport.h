@@ -104,6 +104,9 @@ inline const Reply deactivateArtFreq { 200, "{\"ok\":true,\"activationsUsed\":0,
 inline const Reply deactivateArtFreqAgain { 403, "{\"ok\":false,\"code\":\"not_active_here\",\"error\":\"This key isn't activated on that machine.\"}" };
 inline const Reply deactivateUnknownKey { 403, "{\"ok\":false,\"code\":\"unknown_key\",\"error\":\"That license key isn't valid \xe2" "\x80" "\x94" " check for typos and try again.\"}" };
 inline const Reply deactivateInvalidKey { 403, "{\"ok\":false,\"code\":\"invalid_key\",\"error\":\"That license key isn't valid \xe2" "\x80" "\x94" " check for typos and try again.\"}" };
+// The deactivation limit the server is to have (one key moved too often): a refusal that names the
+// support address itself.
+inline const Reply deactivateLimitReached { 403, "{\"ok\":false,\"code\":\"deactivation_limit\",\"error\":\"This key has been moved too often this month. Write to support@anymeansaudio.com.\"}" };
 inline const Reply deactivateNotJson { 400, "{\"ok\":false,\"code\":\"bad_request\",\"error\":\"Body must be JSON\"}" };
 
 // Not from the Worker: what Cloudflare (or a network in between) answers when the Worker can't.
