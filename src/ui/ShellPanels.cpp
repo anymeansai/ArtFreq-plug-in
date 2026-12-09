@@ -680,8 +680,8 @@ namespace
             { "6", { "Press play in your DAW.", "The drawing plays once from wherever you start. A DAW's export or "
                                                 "freeze starts it where the render starts: to keep it at a bar, "
                                                 "choose \"from bar\" under Trigger first." } },
-            { "7", { "Bounce to WAV.", "Export renders one pass, and a new file after each change. Drag it into "
-                                       "your DAW (it is kept in Music > ArtFreq > Bounces), or save it." } },
+            { "7", { "Bounce to WAV.", "Export renders one pass, a new file after each change. Drag it into "
+                                       "your DAW (kept in Music > ArtFreq > Bounces)." } },
         };
         return steps;
     }
