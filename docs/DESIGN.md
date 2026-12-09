@@ -92,6 +92,8 @@ used as a trigger, and the drawing can also be bounced to a WAV file.
   own (low priority, started the first time a render is wanted, stopped with the editor), from
   the same shared plans and masks; a newer request stops it within a block. Only its finished
   picture comes to the message thread (a row-by-row copy into an image).
+- **The update check** asks the store on a thread of its own, at most once a day, a moment after
+  the editor opens; its answer comes back to the message thread (see [Update check](#update-check)).
 
 ## Parameters
 
@@ -1275,7 +1277,8 @@ pixels (whole-pixel lines and gaps at header size, about 30 lines when large).
 `ArtFreqEmblemLab <dir> [--docs file.png]` renders it to PNGs. Then the wordmark "ARTFREQ"
 (tracked capitals, ART light and FREQ bold, 17) and "ANYMEANS" (9.5 px, faint). Segmented Canvas | Live, centred.
 Undo / Redo icon buttons (also Cmd+Z / Cmd+Shift+Z). "?" opens the help panel; gear opens
-settings. Icons are drawn with juce::Path (no image assets).
+settings. Icons are drawn with juce::Path (no image assets). Between Canvas | Live and undo, while
+there is a newer version, the update notice (see [Update check](#update-check)).
 
 ### Settings panel (overlay card, closes with Esc / outside click)
 
@@ -1466,6 +1469,98 @@ frees the place and leaves the computer activated; no record kept on the compute
 (it can be put back too, and the source is public). The limit has to be the server's: a few
 deactivations per key in a period (say three in 30 days), then support.
 
+## Update check
+
+The plug-ins tell the user when the AnyMeans store has a newer version: a small notice in the
+window, never a dialog, never a download of their own. `src/update/` (namespace
+`anymeans::update`, like `src/license/` free of anything ArtFreq but what it is given: a product
+ID, a name, a version):
+
+- **The question.** `GET https://anymeans-store.selfiat-marketing.workers.dev/api/version?product=<id>`,
+  with ArtFreq's product ID in ArtFreq and ArtFreq Pro's in ArtFreq FX (sold only as part of it).
+  Nothing else is sent: no machine ID, key, email or header of ours but `Accept`.
+- **The answer** (`parseReply`): `{"ok": true, "product", "latestVersion", "downloadUrl",
+  "downloadUrlMac", "notesUrl", "message"}`. `ok` must be `true` and `latestVersion` a version
+  or `null` (nothing released: no update, but an answer); anything else (not JSON, nested
+  too deep, an object without them, a version that does not parse) is no answer. URLs other than
+  absolute http(s) ones with a host are dropped; extra fields are ignored; `message` and `product`
+  are cleaned to one line (`message` at most 160 characters).
+- **Versions** (`parseVersion`, `isNewerVersion`): major.minor.patch compared as numbers (0.10.2
+  is newer than 0.9.9), missing parts 0, a leading "v" and any "-suffix" or "+build" ignored, so
+  0.12.0-beta is 0.12.0. Anything else is not a version, and never an update. This build's version
+  is `ARTFREQ_VERSION_STRING` (the CMake project version).
+- **The words**: the server's `message` if it has one, else "<product> <version> is available",
+  the product named as the server names it, else the plug-in's own name ("ArtFreq FX").
+- **Download** opens, with `juce::URL::launchInDefaultBrowser`, `downloadUrlMac` on macOS and
+  `downloadUrl` on Windows (and Linux); if that is missing or not http(s), `notesUrl`; if that is
+  neither, there is no Download key. Only http(s) URLs are ever opened. The notice stays after a
+  Download (the user may come back to it); the x dismisses it.
+
+**When** (`UpdateChecker`, one per editor): `START_DELAY_MS` (1.5 s) after the editor is made
+(a timer: nothing during construction), on the message thread: the settings file is read; a
+newer, undismissed version an earlier check found shows at once; then, if the product was not
+checked in the last 24 hours (by the stored time, either way, so a clock set back by more than a
+day does not stop the checks), the time is stored and the request starts on a `std::thread`
+with a 5 s timeout. Storing the time first makes two windows opened together (or the instrument
+and a second instance) one check, and a request that never comes back counts as the day's. The
+thread posts the body (or nothing) with `juce::MessageManager::callAsync` through a
+`juce::WeakReference` to the checker; on the message thread a good answer is stored (it replaces
+the last one) and decides the notice: shown if its version is newer than this build's and not the
+dismissed one (compared as versions), hidden otherwise. Any failure (offline, the timeout, a
+status other than 200, more than 64 KB, not UTF-8, no answer) changes nothing: what an earlier
+check found still stands. The x stores the version as dismissed; a newer one shows again.
+
+**Never in the way.** The request runs through `juce::WebInputStream` (NSURLSession on macOS,
+WinINet on Windows) with a 5 s connection timeout and a 5 s deadline on reading; closing the
+editor calls `WebInputStream::cancel()` from the message thread (the `Cancel` the fetcher
+registered with), then joins the thread, which ends at once, and an answer already posted finds
+the checker gone. So closing a window or unloading the plug-in mid-request waits for nothing
+(at worst for the timeout). No audio-thread code is involved, and nothing goes into the project.
+
+**Off.** `ARTFREQ_NO_UPDATE_CHECK=1` in the environment: no check, no notice, nothing written
+(CI sets it for the whole build job, as pluginval opens the editors). `checkForUpdates` = `0` in
+the settings file does the same (there is no switch in the window yet).
+
+**The settings file** (`Settings`): the plug-ins' own, per user, one file for both, a
+`juce::PropertiesFile` (XML) at `<user application data>/AnyMeans/ArtFreq/Settings.settings`:
+`~/Library/Application Support/AnyMeans/ArtFreq/` on macOS, `%APPDATA%\AnyMeans\ArtFreq\` on
+Windows, `~/.config/AnyMeans/ArtFreq/` on Linux (the folder of the account's own licence file).
+Keys, per product ID, so each product has its own day and dismissal, and every instance of a
+plug-in shares them:
+
+| key | value |
+| --- | --- |
+| `checkForUpdates` | `0` turns the check off (default on) |
+| `update.<productId>.lastCheck` | when the last check started, ms since 1970 |
+| `update.<productId>.dismissedVersion` | the version whose notice was dismissed |
+| `update.<productId>.latestVersion` | the last good answer's version (empty: nothing released) |
+| `update.<productId>.product`, `.downloadUrl`, `.downloadUrlMac`, `.notesUrl`, `.message` | the rest of it |
+
+It is read and written on the message thread only. Each read reads the file again, and each change
+reads it, changes one key and writes it at once (`PropertiesFile::save`: a temporary file, then
+moved over), all under an `InterProcessLock` other processes take too: instances and the other
+plug-in never undo each other's changes. URLs read back are checked again (the file can be edited).
+
+**The notice** (`ui/UpdateNotice.h`): a recessed plate (`skin::well`) with a lit lamp
+(`ember::lamp`), the words (Space Grotesk 11, `theme::text`), a Download key (`skin::key`, as
+`ShellButton`) and a flat x (`IconButton`, `icons::close`). In ArtFreq it sits in the header,
+centred between Canvas | Live and undo (12 px from each), 26 px tall; its words, when the
+server's message is too long for the room, end in an ellipsis and are whole in its tooltip. In
+ArtFreq FX, whose top bar has no room, it is a 32 px strip under the top bar (the chassis and a
+groove, as the Sound strip), above the Sound strip; the canvas makes room for it while it is
+there, keeping its shape. It covers neither control nor canvas, lies under the activation screen
+and the panels, and never takes the keyboard focus (neither it nor its keys want it, and a click
+on them grabs none).
+
+**Tests and tools.** The checker takes its fetcher, settings file, clock and URL opener from an
+`Environment`; the plug-ins use the real ones. Anything else built from this code (the tests, the
+tools) has none: its default environment is off, and an environment a test leaves partly empty
+gets a fetcher that never answers, no settings file and no browser (`ARTFREQ_UPDATE_CHECK_ONLINE`
+is defined for the plug-in targets only). The test runner and the snapshot tool make the default
+off explicitly (`tests/UpdateTestSupport.h`); `UpdateTests.cpp` and `UpdateUiTests.cpp`, and the
+snapshot tool's `artfreq-update.png` / `artfreq-fx-update.png`, use a fake fetcher, a settings file
+in a temporary folder, their own clock and a list for opened URLs.
+
 ## Tests
 
 `ArtFreqTests` (no host): scale maths; document round trip; image modes (auto-invert on a white
@@ -1580,7 +1675,9 @@ window sizes and a size saved with the old large window, and the canvas in each 
 where Carve carves at -80 dB, Stencil the other way round, Carve + Draw's halo dark and its
 sines bright, nothing drawn leaving the stand-in) and following Level.
 
-`ArtFreqSnapshot <dir>` renders the editor in its main states to PNG (ArtFreq FX's as
+`ArtFreqSnapshot <dir>` renders the editor in its main states to PNG (the update notice in both,
+`artfreq-update.png` and `artfreq-fx-update.png`, against a fake store, checked at 75 to 200 % to
+cover none of the top bar's controls and none of the canvas; ArtFreq FX's as
 `artfreq-fx-*.png`: a new window, its "ArtFreq" selected and "+ Text" typed into (the canvas
 beside the drawer), each mode, a shallow Depth typed in, the Mode tooltip, a text's settings in
 the drawer on the right, its right-click menu, a picture's settings on the

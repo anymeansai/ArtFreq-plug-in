@@ -141,6 +141,7 @@
 // shows of the real output beside the canvas.
 
 #include "LicenseTestSupport.h"
+#include "UpdateTestSupport.h"
 #include "WaitFor.h"
 #include "Parameters.h"
 #include "PluginProcessor.h"
@@ -160,6 +161,7 @@
 #include "ui/ShellFooter.h"
 #include "ui/ShellToolbar.h"
 #include "ui/Theme.h"
+#include "ui/UpdateNotice.h"
 #include "ui/Widgets.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -1652,9 +1654,12 @@ void checkEffectLayout (artfreq::ArtFreqEditor& editor, const juce::String& stat
     auto y = 0;
     juce::StringArray problems;
 
-    for (auto* part : { top, sound })
+    // (The update notice's strip, while there is one, between the top bar and the Sound strip.)
+    auto* update = findComponentWithId (editor, "update-notice");
+
+    for (auto* part : { top, update, sound })
     {
-        if (! part->isVisible())
+        if (part == nullptr || ! part->isVisible())
             continue;
 
         if (part->getY() != y || part->getX() < 0 || part->getRight() > content->getWidth())
@@ -1725,8 +1730,8 @@ void checkEffectLayout (artfreq::ArtFreqEditor& editor, const juce::String& stat
                    + object.toNearestInt().toString() + ", drawer " + drawer->getBounds().toString() + ")");
     }
 
-    for (auto* part : { top, controls, sound, brush, static_cast<juce::Component*> (bottom) })
-        if (part->isVisible())
+    for (auto* part : { top, controls, sound, brush, static_cast<juce::Component*> (bottom), update })
+        if (part != nullptr && part->isVisible())
             checkNoOverlap (*part, state);
 
     // The line that says what will happen: whole, and clear of the buttons beside it.
@@ -1742,7 +1747,7 @@ void checkEffectLayout (artfreq::ArtFreqEditor& editor, const juce::String& stat
 
     if (drawer->isVisible())
     {
-        check (drawer->getY() >= (sound->isVisible() ? sound->getBottom() : top->getBottom())
+        check (drawer->getY() >= (sound->isVisible() ? sound->getBottom() : update != nullptr && update->isVisible() ? update->getBottom() : top->getBottom())
                    && drawer->getBottom() <= (brush->isVisible() ? brush->getY() : bottom->getY())
                    && drawer->getX() >= 0 && drawer->getRight() <= content->getWidth()
                    && drawer->getHeight() >= ui::Inspector::compactMinimumHeight,
@@ -4085,6 +4090,129 @@ void checkEffectKeys (const juce::File& outputDir, float pixelScale)
     spaceIsTheDaws ("at the end");
 }
 
+/** The update notice in both plug-ins, against a fake fetcher that says a newer version is out
+    (nothing reaches the store, and the settings file is the tool's own): it shows a moment after the
+    window opens, with its words whole; in ArtFreq it lies in the header between Canvas | Live and
+    undo, over none of the header's controls; in ArtFreq FX it is a strip under the top bar and the
+    window still holds together (checkEffectLayout); at every window size; and it never covers the
+    canvas. Saved as artfreq-update.png and artfreq-fx-update.png. Download opens this platform's
+    URL (in a list here) and the x dismisses it. */
+void checkUpdates (const juce::File& outputDir, float pixelScale)
+{
+    using namespace artfreq;
+    using Variant = ArtFreqProcessor::Variant;
+
+    for (const auto variant : { Variant::instrument, Variant::effect })
+    {
+        const auto effect = variant == Variant::effect;
+        const juce::String prefix (effect ? "artfreq-fx-" : "artfreq-");
+        const juce::String who (effect ? "ArtFreq FX" : "ArtFreq");
+        const juce::String product (effect ? "ArtFreq Pro" : "ArtFreq");
+
+        const updatetest::ScopedTestUpdates updates;
+        updates.fetcher->answer (updatetest::replyFor ("99.1.0", product));
+
+        ArtFreqProcessor processor (variant);
+        processor.setPlayConfigDetails (effect ? 2 : 0, 2, 48000.0, 512);
+        processor.prepareToPlay (48000.0, 512);
+
+        const std::unique_ptr<ArtFreqEditor> editor (dynamic_cast<ArtFreqEditor*> (processor.createEditor()));
+
+        if (editor == nullptr)
+        {
+            check (false, who + " makes an editor");
+            continue;
+        }
+
+        auto* notice = find<ui::UpdateNotice> (*editor, "update-notice");
+        auto* content = findComponentWithId (*editor, "content");
+        auto* header = findComponentWithId (*editor, "header");
+        auto* canvas = findComponentWithId (*editor, "canvas");
+
+        if (notice == nullptr || content == nullptr || header == nullptr || canvas == nullptr)
+        {
+            check (false, who + ": the window has its update notice");
+            continue;
+        }
+
+        check (! notice->isVisible(), who + ": no update notice while the window is being made");
+        checkSoon ([&] { return notice->isVisible(); }, who + ": the update notice shows a moment after the window opens");
+        check (notice->getText() == product + " 99.1.0 is available" && notice->isTextWhole()
+                   && notice->getWidth() >= notice->getIdealWidth() && notice->downloadButton.isVisible(),
+               who + ": the notice says \"" + notice->getText() + "\", whole, with Download");
+
+        const auto checkPlace = [&] (const juce::String& state)
+        {
+            const auto bounds = notice->getBounds();
+            juce::StringArray covered;
+
+            for (auto* control : header->getChildren())
+                if (control->isVisible() && (control->getBounds() + header->getPosition()).intersects (bounds))
+                    covered.add (nameOf (*control));
+
+            check (covered.isEmpty() && content->getLocalBounds().contains (bounds),
+                   who + ", " + state + ": the update notice covers none of the top bar's controls"
+                       + (covered.isEmpty() ? juce::String() : " (" + covered.joinIntoString (", ") + ")"));
+            check (! canvas->getBounds().intersects (bounds), who + ", " + state + ": the update notice covers none of the canvas");
+
+            if (effect)
+            {
+                checkEffectLayout (*editor, state + ", the update notice");
+            }
+            else
+            {
+                auto* viewSwitch = findComponentWithId (*editor, "view-switch");
+                auto* undo = findComponentWithId (*editor, "undo");
+                check (viewSwitch != nullptr && undo != nullptr && header->getBounds().contains (bounds)
+                           && bounds.getX() > header->getX() + viewSwitch->getRight() && bounds.getRight() < header->getX() + undo->getX(),
+                       who + ", " + state + ": the update notice lies in the header between Canvas | Live and undo");
+            }
+
+            // Its keys on its plate, apart.
+            const auto plate = notice->getPlateBounds();
+            const auto download = notice->downloadButton.getBounds(), dismiss = notice->dismissButton.getBounds();
+            check (plate.contains (download) && plate.contains (dismiss) && ! download.intersects (dismiss),
+                   who + ", " + state + ": the update notice's keys lie apart on its plate");
+        };
+
+        checkPlace ("100 %");
+
+        processor.rebuildPlanIfNeeded();
+        pump (60);
+        settleCanvas (*editor, pixelScale, "update");
+        const auto file = outputDir.getChildFile (prefix + "update.png");
+
+        if (writePng (editor->createComponentSnapshot (editor->getLocalBounds(), true, pixelScale), file))
+            std::cout << file.getFullPathName() << std::endl;
+        else
+            check (false, "write " + file.getFullPathName());
+
+        for (const auto scale : { 0.75f, 1.5f, 2.0f })
+        {
+            setWindowScale (*editor, scale);
+            pump (40);
+            checkPlace (juce::String (juce::roundToInt (scale * 100.0f)) + " %");
+        }
+
+        setWindowScale (*editor, 1.0f);
+        pump (40);
+
+        // Download: this platform's URL (in the browser; here, a list); the notice stays.
+        notice->downloadButton.onClick();
+        check (updates.openedUrls() == juce::StringArray { updatetest::platformDownloadUrl() } && notice->isVisible(),
+               who + ": Download opens this platform's download, and the notice stays");
+
+        // The x: gone, and the version remembered.
+        notice->dismissButton.onClick();
+        checkSoon ([&] { return ! notice->isVisible(); }, who + ": the x dismisses the notice");
+        check (updates.settings().read (effect ? updatetest::productPro : updatetest::productArtFreq).dismissedVersion == "99.1.0",
+               who + ": the dismissed version is remembered");
+
+        if (effect)
+            checkEffectLayout (*editor, "the update notice dismissed");
+    }
+}
+
 int main (int argc, char* argv[])
 {
    #if JUCE_LINUX || JUCE_BSD
@@ -4110,6 +4238,10 @@ int main (int argc, char* argv[])
     // Every instance here is activated (a folder of the tool's own, a fake server), as a buyer
     // sees the plug-ins once activated; checkLicensing makes its own locked ones.
     licensetest::installRunnerLicensing();
+
+    // No editor makes an update check, but checkUpdates' against a fake (none reaches the store
+    // or touches the user's settings file).
+    updatetest::installRunnerUpdates();
 
     ArtFreqProcessor processor;
     processor.setRateAndBufferSizeDetails (48000.0, 512);
@@ -4537,6 +4669,11 @@ int main (int argc, char* argv[])
     // ---- licensing: the activation screen and the Licence card, in both plug-ins ----------------
     checkLicensing (outputDir, pixelScale);
     pump (50);
+
+    // ---- the update notice, in both plug-ins -------------------------------------------------------
+    checkUpdates (outputDir, pixelScale);
+    pump (50);
+    updatetest::removeRunnerUpdates();
     licensetest::removeRunnerLicensing();
 
     if (failed)

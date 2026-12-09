@@ -101,6 +101,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    # The plug-ins check the store for a newer version a moment after their window opens, and
+    # pluginval opens it: off for every step here, so CI never reaches the store or writes a
+    # settings file. (The tests and the snapshot tool never check anyway: they use a fake.)
+    env:
+      ARTFREQ_NO_UPDATE_CHECK: '1'
 
     # Every "shell: bash" step runs in Git Bash on Windows: POSIX paths, 7z for zips, no sudo.
     steps:

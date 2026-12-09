@@ -738,6 +738,18 @@ namespace
         {
             const auto& found = updates.getNotice();
 
+            // ArtFreq FX's canvas makes room for the strip: not under a drag on it, which that
+            // would move; once it is let go of.
+            if (compact && found.has_value() != updateNotice.isVisible() && canvas.isMouseButtonDown())
+            {
+                juce::Timer::callAfterDelay (250, [safe = juce::Component::SafePointer<Content> (this)]
+                {
+                    if (safe != nullptr)
+                        safe->updateUpdateNotice();
+                });
+                return;
+            }
+
             if (found.has_value())
                 updateNotice.setNotice (found->text, found->url.isNotEmpty());
 

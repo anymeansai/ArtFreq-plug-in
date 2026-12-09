@@ -474,7 +474,8 @@ namespace
                 const auto* bytes = static_cast<const char*> (received.getData());
                 const auto numBytes = static_cast<int> (received.getDataSize());
 
-                if (! tooLong && ! stream.isError() && numBytes > 0 && juce::CharPointer_UTF8::isValidString (bytes, numBytes))
+                // (An answer cut short is caught by the JSON parser: it is not a whole object.)
+                if (! tooLong && numBytes > 0 && juce::CharPointer_UTF8::isValidString (bytes, numBytes))
                     body = juce::String::fromUTF8 (bytes, numBytes);
             }
 

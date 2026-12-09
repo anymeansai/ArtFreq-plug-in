@@ -4,6 +4,12 @@ Collected with the customer; to be done together in one release.
 
 ## 1. Update check
 
+**Status: done.** Built to the product owner's later spec rather than the notes below: the store's version endpoint
+(`/api/version?product=<id>`, not a `version.json`), a 5 s timeout, a notice in the editor rather than a header badge, a
+dismissal per version, and an off switch in the settings file and the environment (no switch in the window yet). Code:
+`src/update/` (`UpdateCheck.h`, `UpdateChecker.h`) and `src/ui/UpdateNotice.h`; see DESIGN.md, "Update check", and
+README, "Updates". The notes below are kept as they were.
+
 - The website hosts `version.json`, e.g. `{"latest": "0.5.0", "url": "https://.../download"}` (URL: one constant).
 - When the editor opens, at most once a day, a background thread fetches it (HTTPS, about 10 s timeout, never on the
   audio thread, never while the host only scans or renders). If it is newer than the running version, the header shows a
