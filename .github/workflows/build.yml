@@ -1171,11 +1171,13 @@ jobs:
 
           Then rescan plug-ins in your DAW: ArtFreq is listed under instruments, ArtFreq FX under audio effects (in Logic Pro: AU Instruments > AnyMeans, and Audio Units > AnyMeans in an audio track's or the output's effect slots). Put ArtFreq on an instrument track, or ArtFreq FX on an audio track or the master, open a spectrogram after it (MiniMeters: Spectrogram, log scale, 20 Hz to 20 kHz) and press play. The first time, the plug-in's window asks for the key from your purchase email (once per computer; an ArtFreq Pro key activates both plug-ins). Every zip also holds the End User Licence Agreement and the privacy policy (\`EULA.txt\`, \`PRIVACY.txt\`).
 
+          **1.0.2**
+          - **Two installers per system**, one per product: ArtFreq's installs the instrument, ArtFreq Pro's ArtFreq and ArtFreq FX (and the zips likewise). The update notice in ArtFreq points an ArtFreq Pro key's owner at the ArtFreq Pro download.
+
           **1.0.1**
           - The plug-ins reach the AnyMeans store at its own address, store.anymeansaudio.com, for activation, deactivation and the update check.
           - The update notice shows its Download button only when the store names an installer for your system.
           - ArtFreq is now proprietary software from AnyMeans Audio: both installers show the End User Licence Agreement and the privacy policy, and install them. A key activates one computer at a time (deactivate in Settings > Licence to move).
-          - **Two installers per system**, one per product: ArtFreq's installs the instrument, ArtFreq Pro's ArtFreq and ArtFreq FX (and the zips likewise). The update notice in ArtFreq points an ArtFreq Pro key's owner at the ArtFreq Pro download.
 
           **1.0** (the first full release)
           - **Logic Pro and GarageBand ask to save** a project after you change the drawing (the Audio Units now tell the host, as the VST3s always did).
