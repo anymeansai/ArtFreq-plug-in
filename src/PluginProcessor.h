@@ -254,6 +254,8 @@ private:
     void handleAsyncUpdate() override;
     void documentChanged();
     void markProjectChanged();
+    void notifyHostEditSettled();
+    bool tellsHostOnceEditsSettle() const noexcept;
     void refreshSavedDocument();
     void applyDocumentState (const juce::ValueTree& documentTree);
     void prepareLoadedParameters (juce::ValueTree& loadedParameters) const;
@@ -294,6 +296,11 @@ private:
     juce::ValueTree savedDocument;
     bool savedDocumentStale = true;
     juce::uint32 lastEditTime = 0;
+
+    // An edit (or a resize) the host has not been told about yet, for hosts that are told once
+    // edits pause (Audio Units: see notifyHostEditSettled).
+    bool hostChangePending = false;
+    juce::uint32 lastHostChangeTime = 0;
 
     // A document loaded by setStateInformation on a thread other than the message thread waits
     // here until the message thread applies it.

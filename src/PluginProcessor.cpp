@@ -1037,8 +1037,13 @@ void ArtFreqProcessor::timerCallback()
     planExchange.collectGarbage();
     maskExchange.collectGarbage();
 
-    if (savedDocumentStale && juce::Time::getMillisecondCounter() - lastEditTime >= saveQuietMs)
+    const auto now = juce::Time::getMillisecondCounter();
+
+    if (savedDocumentStale && now - lastEditTime >= saveQuietMs)
         refreshSavedDocument();
+
+    if (hostChangePending && now - lastHostChangeTime >= saveQuietMs)
+        notifyHostEditSettled();
 }
 
 // ---- the drawing ---------------------------------------------------------------------------
@@ -1056,10 +1061,32 @@ void ArtFreqProcessor::documentChanged()
 void ArtFreqProcessor::markProjectChanged()
 {
     // The drawing and the window size are saved state but not parameters, so the host cannot
-    // see them change: without this a VST3 host would not offer to save the project, and the
-    // change would be lost when it closes. (The wrapper merges these calls asynchronously, so
-    // one per brush dab or key press is cheap.)
-    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+    // see them change: without telling it, a host would not offer to save the project, and the
+    // change would be lost when it closes.
+    hostChangePending = true;
+    lastHostChangeTime = juce::Time::getMillisecondCounter();
+
+    // A VST3 host is told at once (IComponentHandler2::setDirty, which only sets a flag; the
+    // wrapper merges these calls asynchronously, so one per brush dab or key press is cheap).
+    if (! tellsHostOnceEditsSettle())
+        updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+}
+
+void ArtFreqProcessor::notifyHostEditSettled()
+{
+    hostChangePending = false;
+
+    // An Audio Unit host is told once the edits pause: the AU wrapper turns this into a
+    // kAudioUnitProperty_ClassInfo notification (cmake/patches/juce-au-nonparam-dirty.patch),
+    // which marks the project changed in Logic Pro and GarageBand but may also make the host read
+    // the whole state, so it comes once per stroke or burst of typing, not once per dab.
+    if (tellsHostOnceEditsSettle())
+        updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+}
+
+bool ArtFreqProcessor::tellsHostOnceEditsSettle() const noexcept
+{
+    return wrapperType == wrapperType_AudioUnit;
 }
 
 void ArtFreqProcessor::setEditorSize (int width, int height)
@@ -1378,12 +1405,15 @@ void ArtFreqProcessor::applyDocumentState (const juce::ValueTree& documentTree)
 
     // A save straight after a load returns the drawing as loaded, so there is nothing to
     // serialise again (and its pictures keep the text they were loaded from). A load is not a
-    // user edit, so the host is not told the project changed.
+    // user edit, so the host is not told the project changed (nor, later, about an edit the load
+    // replaced).
     {
         const juce::ScopedLock lock (savedStateLock);
         savedDocument = documentTree;
         savedDocumentStale = false;
     }
+
+    hostChangePending = false;
 
     sendChangeMessage();
 }

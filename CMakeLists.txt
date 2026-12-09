@@ -27,14 +27,40 @@ option(ARTFREQ_ENABLE_LTO "Enable link-time optimisation in Release builds" ON)
 
 # ---------------------------------------------------------------------------
 # JUCE (pinned). Point FETCHCONTENT_SOURCE_DIR_JUCE at a local checkout to
-# skip the download.
+# skip the download (FetchContent applies no patch to such a checkout: apply
+# the ones in cmake/patches yourself, with git apply).
+#
+# Patches (cmake/patches):
+#   juce-au-nonparam-dirty.patch  The Audio Unit wrapper drops a change that is
+#       only nonParameterStateChanged, so Logic Pro and GarageBand would never
+#       hear that the drawing changed (it is not a parameter) and could close a
+#       project without offering to save it. Patched, it posts
+#       kAudioUnitProperty_ClassInfo, as it does for the other changes.
 # ---------------------------------------------------------------------------
 include(FetchContent)
 FetchContent_Declare(JUCE
     GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
     GIT_TAG        8.0.15
-    GIT_SHALLOW    TRUE)
+    GIT_SHALLOW    TRUE
+    PATCH_COMMAND  ${CMAKE_COMMAND}
+                   -DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/cmake/patches/juce-au-nonparam-dirty.patch
+                   -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyJucePatch.cmake)
 FetchContent_MakeAvailable(JUCE)
+
+# Only the Audio Units (macOS) need the patch, and a release must have it: a macOS build from an
+# unpatched checkout stops here unless told otherwise.
+option(ARTFREQ_ALLOW_UNPATCHED_JUCE "Build the Audio Units from a JUCE without cmake/patches applied" OFF)
+file(STRINGS "${juce_SOURCE_DIR}/modules/juce_audio_plugin_client/juce_audio_plugin_client_AU_1.mm"
+     ARTFREQ_JUCE_AU_PATCHED REGEX "nonParameterStateChangedFlag")
+if(NOT ARTFREQ_JUCE_AU_PATCHED)
+    if(APPLE AND NOT ARTFREQ_ALLOW_UNPATCHED_JUCE)
+        message(FATAL_ERROR "JUCE at ${juce_SOURCE_DIR} lacks cmake/patches/juce-au-nonparam-dirty.patch: "
+                            "apply it (git -C <JUCE> apply <patch>), or configure with "
+                            "-DARTFREQ_ALLOW_UNPATCHED_JUCE=ON for a build whose Audio Units do not tell "
+                            "Logic Pro that the drawing changed.")
+    endif()
+    message(STATUS "JUCE without cmake/patches/juce-au-nonparam-dirty.patch (it only matters to the Audio Units)")
+endif()
 
 # ---------------------------------------------------------------------------
 # Sources

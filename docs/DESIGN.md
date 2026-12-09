@@ -156,7 +156,13 @@ not an automation target.
 State = APVTS tree + document tree + editor size, saved as XML in binary (`copyXmlToBinary`).
 Neither the drawing nor the editor size is a parameter, so edits, undo/redo and resizes tell the
 host the project changed (`updateHostDisplay` with `nonParameterStateChanged`); loading state
-does not. Each picture is PNG-encoded once and its text kept while any document or undo step
+does not. A VST3 is told at every edit (the wrapper calls `IComponentHandler2::setDirty`, a flag).
+An Audio Unit is told once edits pause for 300 ms (one notification per stroke or burst of
+typing): JUCE's AU wrapper turns the change into a `kAudioUnitProperty_ClassInfo` notification,
+which Logic Pro and GarageBand take as "the project changed" but which may also make the host read
+the whole state. Unpatched, that wrapper drops a change that is only `nonParameterStateChanged`;
+`cmake/patches/juce-au-nonparam-dirty.patch`, applied to JUCE when it is fetched, makes it post
+the notification (a macOS build stops at configure if the JUCE in use lacks it). Each picture is PNG-encoded once and its text kept while any document or undo step
 still holds the picture (a loaded picture keeps the text it was loaded from), and a load keeps
 the loaded tree as the state to save, so saving after an edit or a load encodes nothing again.
 

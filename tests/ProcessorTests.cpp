@@ -4,6 +4,7 @@
 #include "LicenseTestSupport.h"
 #include "ProcessorTestUtils.h"
 #include "TestFramework.h"
+#include "WaitFor.h"
 
 #include "Parameters.h"
 #include "PluginProcessor.h"
@@ -707,6 +708,71 @@ ARTFREQ_TEST (processorTellsTheHostAboutUnsavedChanges)
     CHECK (host.dirty == 5);
     processor->setEditorSize (1400, 900);
     CHECK (host.dirty == 5);
+
+    processor->removeListener (&host);
+}
+
+ARTFREQ_TEST (processorTellsAnAudioUnitHostOnceEditsSettle)
+{
+    // The AU wrapper turns nonParameterStateChanged into a kAudioUnitProperty_ClassInfo
+    // notification (cmake/patches/juce-au-nonparam-dirty.patch), which marks the project changed
+    // in Logic Pro and GarageBand but may make the host read the whole state: so an Audio Unit is
+    // told once the edits pause, once per stroke, not once per dab.
+    const juce::ScopedJuceInitialiser_GUI gui;
+
+    struct HostListener final : public juce::AudioProcessorListener
+    {
+        void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+
+        void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& details) override
+        {
+            if (details.nonParameterStateChanged)
+                ++dirty;
+        }
+
+        int dirty = 0;
+    };
+
+    juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_AudioUnit);
+    auto processor = makeProcessor();
+    juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_Undefined);
+    CHECK (processor->wrapperType == juce::AudioProcessor::wrapperType_AudioUnit);
+
+    HostListener host;
+    processor->addListener (&host);
+
+    // Well past the processor's quiet time (300 ms) with nothing new: what has settled by then.
+    const auto settle = [] { testwait::pumpUntil ([] { return false; }, 900); };
+
+    // A brush stroke: 20 dabs in quick succession.
+    for (int i = 0; i < 20; ++i)
+        processor->editDocument ([i] (ArtDocument& document)
+        {
+            const auto x = 100.5f + 4.0f * static_cast<float> (i);
+            document.paintStroke ({ { x, 100.5f }, { x, 100.5f }, 8.0f, 8.0f, 0.0f, 1.0f, false });
+        }, "stroke");
+
+    CHECK (host.dirty == 0);   // nothing per dab
+    CHECK_EVENTUALLY (host.dirty == 1);
+    settle();
+    CHECK (host.dirty == 1);   // and one for the whole stroke
+
+    // Undo, redo and a resize are changes too, each told once it has settled.
+    CHECK (processor->undo());
+    CHECK (processor->redo());
+    CHECK (host.dirty == 1);
+    CHECK_EVENTUALLY (host.dirty == 2);
+    processor->setEditorSize (1400, 900);
+    CHECK_EVENTUALLY (host.dirty == 3);
+
+    // Loading a project is not a change to it: not even an edit made just before the load, which
+    // the load replaced.
+    juce::MemoryBlock state;
+    processor->getStateInformation (state);
+    processor->editDocument ([] (ArtDocument& document) { document.objects.clear(); });
+    processor->setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+    settle();
+    CHECK (host.dirty == 3);
 
     processor->removeListener (&host);
 }

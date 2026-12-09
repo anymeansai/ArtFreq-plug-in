@@ -1,2 +1,4 @@
 installer/windows/*.txt text eol=crlf
 installer/windows/images/* binary
+# Patches to JUCE: applied byte for byte (JUCE keeps CRLF line ends in some files).
+cmake/patches/*.patch -text
