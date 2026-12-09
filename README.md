@@ -222,7 +222,7 @@ ArtFreq FX had ArtFreq's large window until 0.4. A project saved with it opens A
 
 ## Install
 
-Downloads are on the repository's **Releases** page, under **Assets**: an installer and a zip for each system. Every successful build replaces the release for the current version. Both plug-ins are VST3 (and, on macOS, Audio Units), for 64-bit DAWs.
+Downloads are on the repository's **Releases** page, under **Assets**: an installer and a zip for each system. A release is never changed once it is published: a fix comes as a new version. Both plug-ins are VST3 (and, on macOS, Audio Units), for 64-bit DAWs.
 
 ### macOS: installer
 
@@ -365,7 +365,7 @@ Every push builds both platforms on GitHub Actions (`.github/workflows/build.yml
 - **macOS:** both universal plug-ins; the tests, natively and again on the Intel half under Rosetta; the interface snapshots of both (artifact **ArtFreq-Snapshots**); pluginval at strictness 10; the installer, test-installed.
 - **Windows** (64-bit, Visual Studio 2022): both plug-ins, checked to need no Visual C++ redistributable; the tests; pluginval at strictness 10; the zip with `How to install.txt`, unzipped again and its copies validated; the installer (artifact **ArtFreq-Installer-Windows**), installed silently over stand-ins for older copies, its copies compared with the built ones and validated, then uninstalled.
 
-When every build succeeds, all the downloads are published as the release `v<version>`. To build one platform only (macOS minutes cost ten times as much), run the workflow by hand (**Actions > Build > Run workflow**) and choose **platform** macOS or Windows: that run publishes no release, and its downloads stay on the run's page. A manual run of **all** builds both and publishes, like a push.
+A push to a branch publishes nothing: its downloads stay on the run's page. To release, set the version in `CMakeLists.txt`, commit, and push the tag `v<version>` (`git tag v1.0.0 && git push origin v1.0.0`): when every build of that tag succeeds, the release job makes a **draft** release `v<version>` with all the downloads, which you check and then publish by hand (**Releases** > the draft > **Edit** > **Publish release**). A tag that does not match the version in `CMakeLists.txt` fails at once. A release that is already published is never touched: the run fails and asks for a new version, so what a customer downloaded under a version number is always the same build. A draft left by an earlier run of the same tag is replaced. To build one platform only (macOS minutes cost ten times as much), run the workflow by hand (**Actions > Build > Run workflow**) and choose **platform** macOS or Windows: that run never publishes, and its downloads stay on the run's page. A manual run of **all** on a version tag makes the draft again.
 
 ## Layout
 

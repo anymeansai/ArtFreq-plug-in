@@ -1,16 +1,22 @@
 name: Build
 
 on:
+  # Every push to a branch builds and tests both platforms; its downloads stay on the run's page.
+  # Only a version tag publishes: pushing v<version> (the version in CMakeLists.txt) makes a DRAFT
+  # release of that build, which is published by hand on the Releases page. A published release is
+  # never changed afterwards: a fix gets a new version and a new tag.
   push:
+    branches: ['**']
+    tags: ['v*']
   pull_request:
   # A manual run (Actions > Build > Run workflow) can build one platform only, to save minutes:
   # the repository is private and macOS minutes are billed at ten times the Linux rate (Windows
-  # at twice). A run of one platform does not publish a release; its downloads stay on the run's
-  # page. "all" builds both and publishes, as a push does.
+  # at twice). A run of one platform never publishes; its downloads stay on the run's page. A
+  # manual run of "all" on a version tag makes the draft again (say, after a failed publish).
   workflow_dispatch:
     inputs:
       platform:
-        description: 'Platform to build (one platform alone does not publish a release)'
+        description: 'Platform to build (only "all", run on a version tag, makes a draft release)'
         type: choice
         options:
           - all
@@ -35,6 +41,12 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       publish: ${{ steps.plan.outputs.publish }}
     steps:
+      # For the version in CMakeLists.txt, which a version tag must name.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: CMakeLists.txt
+          sparse-checkout-cone-mode: false
+
       - name: Choose the platforms
         id: plan
         shell: bash
@@ -42,6 +54,7 @@ jobs:
           PLATFORM: ${{ inputs.platform || 'all' }}
           EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
           # Every platform. To build Linux again, add an entry (os ubuntu-22.04, cmake_args '',
           # pluginval_zip pluginval_Linux.zip, pluginval_bin pluginval): the steps below still
           # handle it, except the release job, which does not expect its zip.
@@ -71,12 +84,21 @@ jobs:
             '{ include: [ .[] | select($platform == "all" or .name == $platform) ] }' <<< "$PLATFORMS")
           test "$(jq '.include | length' <<< "$matrix")" -gt 0
 
-          # The release holds every platform's downloads, so only a build of all of them may
-          # publish: a push to a branch, or a manual run of "all" on a branch.
+          # Only a version tag publishes, and only a build of every platform (the release holds
+          # all their downloads): a push of the tag, or a manual run of "all" on it. A branch
+          # never publishes, so a push to one cannot replace what customers download. A tag that
+          # does not name the version in CMakeLists.txt is refused: the release would be named
+          # after the one and hold files named after the other.
           publish=false
-          if [ "$REF_TYPE" = "branch" ] && [ "$PLATFORM" = "all" ] \
-             && { [ "$EVENT" = "push" ] || [ "$EVENT" = "workflow_dispatch" ]; }; then
-            publish=true
+          if [ "$REF_TYPE" = "tag" ]; then
+            version=$(sed -n 's/^project(ArtFreq VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+            if [ -z "$version" ] || [ "$REF_NAME" != "v$version" ]; then
+              echo "::error::Tag $REF_NAME does not match the version in CMakeLists.txt (${version:-none}): set the version first, then tag v<version>."
+              exit 1
+            fi
+            if [ "$PLATFORM" = "all" ] && { [ "$EVENT" = "push" ] || [ "$EVENT" = "workflow_dispatch" ]; }; then
+              publish=true
+            fi
           fi
 
           echo "Platforms: $PLATFORM; publish a release: $publish"
@@ -857,18 +879,18 @@ jobs:
             cat "$log"
           done
 
-  # Publishes the builds on the repository's Releases page, so they can be downloaded
-  # from a browser. Each successful build of every platform on a branch updates the release
-  # for the current version (the version number in CMakeLists.txt). It runs only when the plan
-  # says so (all platforms built, a push or a manual run of "all") and every build succeeded.
+  # Puts the builds on the repository's Releases page as a DRAFT release v<version>, to be
+  # checked and published by hand (Releases > the draft > Edit > Publish release). It runs only
+  # when the plan says so (a version tag, every platform built) and every build succeeded. A
+  # release that is already published is never touched: the run fails and asks for a new
+  # version. A draft left by an earlier run of the same tag is replaced.
   release:
     name: Publish release
     needs: [plan, build]
     if: needs.plan.outputs.publish == 'true'
     timeout-minutes: 10
     runs-on: ubuntu-latest
-    # One publish at a time (every branch publishes to the same Releases page), and a running
-    # one is never cancelled: a newer one waits for it.
+    # One publish at a time, and a running one is never cancelled: a newer one waits for it.
     concurrency:
       group: publish-release
       cancel-in-progress: false
@@ -901,8 +923,7 @@ jobs:
           test -n "$version"
           tag="v$version"
           ls -l dist
-          # Every platform's downloads must be here: the clean-up below takes off the release
-          # whatever this build did not make.
+          # Every platform's downloads must be here: a release is made whole or not at all.
           for expected in "ArtFreq-$version-macOS.pkg" "ArtFreq-VST3-macOS.zip" \
                           "ArtFreq-$version-Windows.exe" "ArtFreq-VST3-Windows.zip"; do
             if [ ! -f "dist/$expected" ]; then
@@ -974,57 +995,26 @@ jobs:
           - ArtFreq and ArtFreq FX save the same state, but your DAW keeps presets and projects per plug-in, so a drawing does not move from one to the other by itself: redraw it, or re-add its pictures and text.
           EOF
 
-          # Never take the existing download away before the new one is up. An existing
-          # release is updated in place: every file is first uploaded under a temporary name
-          # (`gh release upload --clobber` would delete the live file before uploading its
-          # replacement), and only once all of them are up is each old file deleted and the
-          # new one renamed in its place, one API call apart. Then the notes and the tag are
-          # updated. Only a missing release is created from scratch.
-          if gh release view "$tag" > /dev/null 2>&1; then
-            release_id=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.id')
-            assets() { gh api "repos/$GH_REPO/releases/$release_id/assets" --paginate --jq '.[] | "\(.id) \(.name)"'; }
-            temporary="uploading-"  # a prefix, so the file keeps its extension (and content type)
+          # The tag that started this run names this version (the plan checked it).
+          test "$GITHUB_REF_TYPE" = "tag" && test "$GITHUB_REF_NAME" = "$tag"
 
-            # Temporary files left by a publish that was stopped part-way.
-            assets | while read -r id name; do
-              if [[ "$name" == "$temporary"* ]]; then
-                gh api -X DELETE "repos/$GH_REPO/releases/assets/$id"
-              fi
-            done
+          # Every release with this tag, drafts too (the by-tag API does not return drafts).
+          existing=$(gh api "repos/$GH_REPO/releases" --paginate \
+                       --jq ".[] | select(.tag_name == \"$tag\") | \"\(.id) \(.draft)\"")
 
-            mkdir -p staging
-            for file in dist/*; do
-              cp "$file" "staging/$temporary$(basename "$file")"
-            done
-            gh release upload "$tag" staging/*
-
-            current=$(assets)
-            for file in dist/*; do
-              name=$(basename "$file")
-              old_id=$(awk -v n="$name" '$2 == n { print $1 }' <<< "$current")
-              new_id=$(awk -v n="$temporary$name" '$2 == n { print $1 }' <<< "$current")
-              test -n "$new_id"
-              if [ -n "$old_id" ]; then
-                gh api -X DELETE "repos/$GH_REPO/releases/assets/$old_id"
-              fi
-              gh api -X PATCH "repos/$GH_REPO/releases/assets/$new_id" -f name="$name" > /dev/null
-            done
-
-            # Files left over from a build that made more than this one does are out of
-            # date: take them off. (Every platform's files are in dist/, checked above.)
-            gh release view "$tag" --json assets --jq '.assets[].name' | while IFS= read -r asset; do
-              if [ -n "$asset" ] && [ ! -e "dist/$asset" ]; then
-                gh release delete-asset "$tag" "$asset" --yes
-              fi
-            done
-
-            gh release edit "$tag" --title "ArtFreq $version" --notes-file notes.md --latest
-            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=true > /dev/null \
-              || echo "::warning::Could not move tag $tag to $GITHUB_SHA; the release assets are up to date."
-          else
-            # GitHub refuses to let a workflow tag a commit whose workflow files differ from
-            # the default branch's (an older build being re-run, for instance). Tagging the
-            # branch itself is always allowed, so fall back to that.
-            gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "ArtFreq $version" --notes-file notes.md --latest \
-              || gh release create "$tag" dist/* --target "$GITHUB_REF_NAME" --title "ArtFreq $version" --notes-file notes.md --latest
+          # A published release is what customers downloaded: never replaced. A bug fix is a new
+          # version (CMakeLists.txt) and a new tag.
+          if grep -q ' false$' <<< "$existing"; then
+            echo "::error::Release $tag is already published and is never changed: bump the version in CMakeLists.txt and push a new tag."
+            exit 1
           fi
+
+          # A draft from an earlier run of this tag: replaced by this one (the tag stays).
+          while read -r id draft; do
+            if [ -n "$id" ] && [ "$draft" = "true" ]; then
+              gh api -X DELETE "repos/$GH_REPO/releases/$id"
+            fi
+          done <<< "$existing"
+
+          gh release create "$tag" dist/* --verify-tag --draft --title "ArtFreq $version" --notes-file notes.md
+          echo "::notice::Draft release $tag is ready: check its downloads, then publish it by hand on the Releases page."
