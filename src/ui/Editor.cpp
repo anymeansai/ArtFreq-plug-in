@@ -15,7 +15,10 @@
 #include "ShellHeader.h"
 #include "ShellPanels.h"
 #include "ShellToolbar.h"
+#include "UpdateNotice.h"
 #include "core/Compositor.h"
+#include "license/LicenseConfig.h"
+#include "update/UpdateChecker.h"
 
 #include <cmath>
 #include <optional>
@@ -69,6 +72,18 @@ namespace
     constexpr int refreshHz = 30;
     constexpr int noticeMilliseconds = 6000;
     constexpr int noticeHeight = 32;
+
+    // The update notice in ArtFreq's header keeps this far from Canvas | Live and from undo.
+    constexpr int updateNoticeGap = 12;
+
+    /** What this plug-in's update check asks the store about: ArtFreq's product, or ArtFreq Pro's
+        for ArtFreq FX (sold only as part of it). */
+    anymeans::update::UpdateChecker::Product updateProduct (bool effect)
+    {
+        return { effect ? anymeans::license::PRODUCT_ID_ARTFREQ_PRO : anymeans::license::PRODUCT_ID_ARTFREQ,
+                 effect ? "ArtFreq FX" : "ArtFreq",
+                 ARTFREQ_VERSION_STRING };
+    }
 
     //==============================================================================
     /** A short message at the bottom of the canvas (a picture that could not be read), gone
@@ -176,7 +191,9 @@ namespace
               footer (compact ? nullptr : std::make_unique<ui::shell::Footer> (p, layout::inspectorLeft)),
               settings (p),
               help (compact),
-              activation (p)
+              activation (p),
+              updateNotice (compact),
+              updates (updateProduct (compact))
         {
             setOpaque (true);
             setWantsKeyboardFocus (true);
@@ -205,6 +222,10 @@ namespace
             }
 
             addChildComponent (notice);
+
+            // The update notice: in ArtFreq's header, ArtFreq FX's strip under its top bar. Under
+            // the activation screen and the panels.
+            addChildComponent (updateNotice);
 
             // Over everything but the top bar while the plug-in is locked; the panels open over
             // it (help, and the settings with the Licence card).
@@ -286,6 +307,12 @@ namespace
             };
             settings.onIdealHeightChanged = [this] { layoutPanels(); };
 
+            // The update check (update/UpdateChecker.h): a moment after the window opens, on a
+            // thread of its own; what it finds comes back here.
+            updateNotice.onDownload = [this] { updates.openDownload(); };
+            updateNotice.onDismiss = [this] { updates.dismiss(); };
+            updates.onNoticeChanged = [this] { updateUpdateNotice(); };
+
             // Tooltips open inside the interface, so they scale with it. Created last: on top.
             tooltips = std::make_unique<juce::TooltipWindow> (this, 700);
             tooltips->setComponentID ("tooltips");
@@ -300,6 +327,7 @@ namespace
             updateFromProcessor();
             updateLicensing();
             startTimerHz (refreshHz);
+            updates.start();
         }
 
         ~Content() override
@@ -371,6 +399,7 @@ namespace
             activation.setBounds (getLocalBounds().withTrimmedTop (layout::headerHeight));
             scrim.setBounds (getLocalBounds());
             layoutPanels();
+            layoutHeaderNotice();
         }
 
         //==============================================================================
@@ -702,6 +731,43 @@ namespace
                 takeKeyFocusBack();
         }
 
+        //==============================================================================
+        // The update notice (see ui/UpdateNotice.h): shown while the check has an update to show.
+
+        void updateUpdateNotice()
+        {
+            const auto& found = updates.getNotice();
+
+            if (found.has_value())
+                updateNotice.setNotice (found->text, found->url.isNotEmpty());
+
+            if (found.has_value() != updateNotice.isVisible())
+            {
+                updateNotice.setVisible (found.has_value());
+                resized();   // ArtFreq FX's canvas makes room for its strip, or takes it back
+            }
+            else if (! compact)
+            {
+                layoutHeaderNotice();   // the words changed: so may its width
+            }
+        }
+
+        /** ArtFreq's: in the header, centred between Canvas | Live and undo, as wide as its words
+            need or the room allows (they end in an ellipsis then). */
+        void layoutHeaderNotice()
+        {
+            if (compact)
+                return;
+
+            const auto left = header->getX() + header->viewSwitch.getRight() + updateNoticeGap;
+            const auto right = header->getX() + header->undoButton.getX() - updateNoticeGap;
+            const auto width = juce::jmin (updateNotice.getIdealWidth(), right - left);
+
+            updateNotice.setBounds (left + (right - left - width) / 2,
+                                    header->getY() + (layout::headerHeight - ui::UpdateNotice::plateHeight) / 2,
+                                    width, ui::UpdateNotice::plateHeight);
+        }
+
         /** Called when the window's scale changes, so the settings show it. */
         void windowScaleChanged (float scale)
         {
@@ -781,7 +847,17 @@ namespace
 
             topBar->setBounds (0, 0, width, layout::fx::topBarHeight);
             bottomBar->setBounds (0, height - layout::fx::bottomBarHeight, width, layout::fx::bottomBarHeight);
-            soundStrip->setBounds (0, topBar->getBottom(), width, layout::fx::stripHeight);
+
+            // The update notice's strip, while there is one, under the top bar; the Sound strip under it.
+            auto stripsTop = topBar->getBottom();
+
+            if (updateNotice.isVisible())
+            {
+                updateNotice.setBounds (0, stripsTop, width, ui::UpdateNotice::stripHeight);
+                stripsTop = updateNotice.getBottom();
+            }
+
+            soundStrip->setBounds (0, stripsTop, width, layout::fx::stripHeight);
             brushStrip->setBounds (0, bottomBar->getY() - layout::fx::stripHeight, width, layout::fx::stripHeight);
 
             // The canvas has what the bars and the Sound strip (while there is one) leave. The
@@ -790,7 +866,7 @@ namespace
             // drawing does not move or squash under the brush (and nothing is redrawn at a new
             // size). The Sound strip comes and goes only with the mode, which redraws the
             // canvas anyway.
-            effectMain = { 0, topBar->getBottom(), width, bottomBar->getY() - topBar->getBottom() };
+            effectMain = { 0, stripsTop, width, bottomBar->getY() - stripsTop };
 
             if (soundStrip->isVisible())
                 effectMain.removeFromTop (layout::fx::stripHeight);
@@ -1308,6 +1384,7 @@ namespace
         ui::shell::SettingsPanel settings;
         ui::shell::HelpPanel help;
         ui::ActivationScreen activation;
+        ui::UpdateNotice updateNotice;
 
         // ArtFreq FX's shell.
         std::unique_ptr<ui::shell::EffectTopBar> topBar;
@@ -1333,6 +1410,9 @@ namespace
         ClickWatcher clickWatcher { *this };
         bool typing = false;
         juce::Component::SafePointer<juce::Component> typingBox;
+
+        // Last, so it goes first: a request on its way is stopped before anything it could reach.
+        anymeans::update::UpdateChecker updates;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Content)
     };

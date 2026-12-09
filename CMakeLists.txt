@@ -95,6 +95,12 @@ file(GLOB ARTFREQ_LICENSE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}
 list(APPEND ARTFREQ_PLUGIN_SOURCES ${ARTFREQ_LICENSE_SOURCES})
 list(APPEND ARTFREQ_JUCE_MODULES juce::juce_cryptography)
 
+# update: the daily update check (docs/DESIGN.md, "Update check"). Built into everything that builds
+# the editor, but it reaches the store's server, the user's settings file and the browser only in the
+# plug-ins (ARTFREQ_UPDATE_CHECK_ONLINE, below): the tests and the tools give it fakes or nothing.
+file(GLOB ARTFREQ_UPDATE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/update/*.cpp")
+list(APPEND ARTFREQ_PLUGIN_SOURCES ${ARTFREQ_UPDATE_SOURCES})
+
 # ---------------------------------------------------------------------------
 # The plug-ins: one code base, registered twice, because hosts decide from a VST3's category
 # where it may go (Ableton Live, FL Studio and Cubase offer instruments only on MIDI /
@@ -151,7 +157,8 @@ function(artfreq_add_plugin target)
         ${ARTFREQ_UI_SOURCES})
 
     target_include_directories(${target} PRIVATE src)
-    target_compile_definitions(${target} PUBLIC ${ARTFREQ_COMMON_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=0)
+    target_compile_definitions(${target} PUBLIC ${ARTFREQ_COMMON_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=0
+                                                ARTFREQ_UPDATE_CHECK_ONLINE=1)
 
     target_link_libraries(${target}
         PRIVATE

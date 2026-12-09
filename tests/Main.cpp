@@ -1,5 +1,6 @@
 #include "LicenseTestSupport.h"
 #include "TestFramework.h"
+#include "UpdateTestSupport.h"
 
 #include <juce_events/juce_events.h>
 
@@ -16,7 +17,13 @@ int main (int argc, char* argv[])
     // unless a test says otherwise: none reads the user's real licence file or reaches the
     // real server (see LicenseTestSupport.h).
     licensetest::installRunnerLicensing();
+
+    // And none makes an update check unless a test gives it a fake to check against (see
+    // UpdateTestSupport.h): none reaches the store or touches the user's settings file.
+    updatetest::installRunnerUpdates();
+
     const auto result = test::runAll (argc, argv);
+    updatetest::removeRunnerUpdates();
     licensetest::removeRunnerLicensing();
     return result;
 }
