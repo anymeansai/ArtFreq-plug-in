@@ -920,6 +920,9 @@ jobs:
 
           Then rescan plug-ins in your DAW: ArtFreq is listed under instruments, ArtFreq FX under audio effects (in Logic Pro: AU Instruments > AnyMeans, and Audio Units > AnyMeans in an audio track's or the output's effect slots). Put ArtFreq on an instrument track, or ArtFreq FX on an audio track or the master, open a spectrogram after it (MiniMeters: Spectrogram, log scale, 20 Hz to 20 kHz) and press play. The first time, the plug-in's window asks for the key from your purchase email (once per computer; an ArtFreq Pro key activates both plug-ins).
 
+          **New in 0.12**
+          - **Update notice**: once a day, a moment after you open ArtFreq or ArtFreq FX, it asks the AnyMeans store whether a newer version is out. If there is one, a small notice in the window offers the download; the x hides it for that version. Only the product is sent (no key, no computer ID); offline, nothing happens.
+
           **New in 0.11**
           - **A new look (Ember)**, shared with the other AnyMeans plug-ins, in ArtFreq and ArtFreq FX. Only the paint changed: every control, shortcut and saved project works as before.
 

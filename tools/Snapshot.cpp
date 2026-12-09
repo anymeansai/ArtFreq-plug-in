@@ -4242,6 +4242,9 @@ int main (int argc, char* argv[])
     // No editor makes an update check, but checkUpdates' against a fake (none reaches the store
     // or touches the user's settings file).
     updatetest::installRunnerUpdates();
+    // The release build sets ARTFREQ_NO_UPDATE_CHECK=1 for the whole job; the notice's states here
+    // check against a fake only, so the variable is cleared while the tool runs.
+    const updatetest::ScopedEnvironmentVariable noSwitch (anymeans::update::DISABLE_VARIABLE, "");
 
     ArtFreqProcessor processor;
     processor.setRateAndBufferSizeDetails (48000.0, 512);

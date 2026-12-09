@@ -22,6 +22,11 @@ int main (int argc, char* argv[])
     // UpdateTestSupport.h): none reaches the store or touches the user's settings file.
     updatetest::installRunnerUpdates();
 
+    // The release build sets ARTFREQ_NO_UPDATE_CHECK=1 for the whole job (pluginval opens the
+    // plug-ins' windows). The tests check against fakes only and set the variable themselves
+    // where they test it, so it is cleared for them while they run.
+    const updatetest::ScopedEnvironmentVariable noSwitch (anymeans::update::DISABLE_VARIABLE, "");
+
     const auto result = test::runAll (argc, argv);
     updatetest::removeRunnerUpdates();
     licensetest::removeRunnerLicensing();
